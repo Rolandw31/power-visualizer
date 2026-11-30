@@ -102,7 +102,7 @@ export function validateProject(raw: unknown): Normalized {
     } as unknown as Component);
   }
 
-  // ---- connectors (added in v0.2; older files have none) ----
+  // ---- connectors (added after v0.1; older files have none) ----
   const connectors: Connector[] = [];
   const connIds = new Set<string>();
   for (const [i, rc] of (Array.isArray(raw.connectors) ? (raw.connectors as unknown[]) : []).entries()) {

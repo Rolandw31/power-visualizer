@@ -22,7 +22,7 @@ export function Inspector() {
   const w = selection?.type === 'wire' ? project.wires.find((x) => x.id === selection.id) : undefined;
   const conn = selection?.type === 'connector' ? project.connectors.find((x) => x.id === selection.id) : undefined;
   return (
-    <aside className="no-print flex w-[340px] shrink-0 flex-col border-l border-line bg-panel">
+    <aside aria-label="Inspector" className="no-print flex w-[340px] shrink-0 flex-col border-l border-line bg-panel">
       <div className="flex-1 overflow-y-auto">
         {c ? (
           <ComponentInspector key={c.id} c={c} r={r} />

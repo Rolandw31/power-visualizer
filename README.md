@@ -43,6 +43,15 @@ Outputs: `src-tauri/target/release/power-visualizer.exe` (portable, ~8 MB) and i
 
 Requirements: Node 20+, and for the desktop build a Rust stable toolchain plus the MSVC C++ build tools (`winget install Rustlang.Rustup Microsoft.VisualStudio.2022.BuildTools`).
 
+## Checks
+
+```bash
+npm run check   # type-check, lint and unit tests
+npm run e2e     # UI smoke tests in a real browser (uses the running dev server, or starts one)
+```
+
+The smoke tests drive Microsoft Edge locally, so nothing extra is downloaded. CI runs both on every push, with Playwright's Chromium.
+
 ## Keyboard
 
 | Key | Action |

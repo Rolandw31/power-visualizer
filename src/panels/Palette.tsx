@@ -41,7 +41,7 @@ export function Palette() {
   }, [project]);
 
   return (
-    <aside className="no-print flex w-[248px] shrink-0 flex-col border-r border-line bg-panel">
+    <aside aria-label="Library" className="no-print flex w-[248px] shrink-0 flex-col border-r border-line bg-panel">
       <div className="border-b border-line p-3">
         <div className="relative">
           <Search size={14} className="absolute top-1/2 left-2.5 -translate-y-1/2 text-faint" />

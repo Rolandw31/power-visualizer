@@ -55,7 +55,7 @@ describe('project file validation', () => {
   });
 });
 
-describe('connectors (v0.2)', () => {
+describe('connectors (added after v0.1)', () => {
   it('gives older files an empty connector list', () => {
     const p = JSON.parse(JSON.stringify(createLhreProject()));
     delete p.connectors;

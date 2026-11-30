@@ -464,29 +464,45 @@ function nextFreeSchematicSlot(p: Project): Vec2 {
 const UI_KEYS = ['theme', 'view', 'showLabels', 'animate', 'leftOpen', 'rightOpen', 'modeId', 'socOverride', 'viewports'] as const;
 let saveTimer: ReturnType<typeof setTimeout> | undefined;
 let uiTimer: ReturnType<typeof setTimeout> | undefined;
-useProject.subscribe((s, prev) => {
+function saveProjectNow() {
+  clearTimeout(saveTimer);
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(useProject.getState().project));
+  } catch {
+    /* quota */
+  }
+}
+function saveUiNow() {
+  clearTimeout(uiTimer);
+  const st = useProject.getState();
+  try {
+    localStorage.setItem(UI_KEY, JSON.stringify(Object.fromEntries(UI_KEYS.map((k) => [k, st[k]]))));
+  } catch {
+    /* ignore */
+  }
+}
+const unsubscribe = useProject.subscribe((s, prev) => {
   if (s.project !== prev.project) {
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => {
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(s.project));
-      } catch {
-        /* quota */
-      }
-    }, 400);
+    saveTimer = setTimeout(saveProjectNow, 400);
   }
   if (UI_KEYS.some((k) => s[k] !== prev[k])) {
     clearTimeout(uiTimer);
-    uiTimer = setTimeout(() => {
-      const st = useProject.getState();
-      try {
-        localStorage.setItem(UI_KEY, JSON.stringify(Object.fromEntries(UI_KEYS.map((k) => [k, st[k]]))));
-      } catch {
-        /* ignore */
-      }
-    }, 300);
+    uiTimer = setTimeout(saveUiNow, 300);
   }
 });
+
+if (import.meta.hot) {
+  // Dev only. Hot-swapping this module would create a second store while some modules
+  // keep using the old one, whose autosave can then overwrite newer work. Instead:
+  // flush the autosave, stop the old store saving, and reload the page.
+  import.meta.hot.dispose(() => {
+    if (saveTimer) saveProjectNow();
+    if (uiTimer) saveUiNow();
+    unsubscribe();
+  });
+  import.meta.hot.accept(() => location.reload());
+}
 
 // ---------- derived solve, memoised per (project object, mode, battery state) ----------
 const cache = new WeakMap<Project, Map<string, SolveResult>>();

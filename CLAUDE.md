@@ -8,6 +8,8 @@ Interactive power-flow calculator and harness visualizer (React 19 + TypeScript 
 - `npm test`: Vitest solver tests (keep them green; add a test for every new check)
 - `npm run typecheck`: `tsc` on the app (TypeScript 7)
 - `npm run build`: production build (also feeds Tauri and the PWA)
+- `npm run check`: type-check + lint + unit tests in one go
+- `npm run e2e`: Playwright UI smoke tests (`e2e/*.e2e.ts`) in the installed Edge; reuses the dev server on 5173. Add one for every new interaction that unit tests can't reach
 
 Node lives at `C:\Program Files\nodejs`, and Rust at `%USERPROFILE%\.cargo\bin`. These may not be on PATH in a fresh shell.
 
