@@ -46,6 +46,8 @@ export interface Normalized {
   project: Project;
   /** Human-readable list of repairs made while loading. Empty = file was clean. */
   warnings: string[];
+  /** Mode the file was last viewed in (v0.1 files stored it as activeModeId). */
+  modeHint?: string;
 }
 
 export function validateProject(raw: unknown): Normalized {
@@ -63,9 +65,9 @@ export function validateProject(raw: unknown): Normalized {
     underlay = legacyVehicle === 'fsae' ? { kind: 'fsae-car', options: { aero: rawSettings.showAero !== false } } : { kind: 'none', options: {} };
   }
   underlay = { kind: underlay.kind, options: isObj(underlay.options) ? (underlay.options as Record<string, boolean>) : {} };
-  const { vehicle: _v, showAero: _a, ...settingsRest } = rawSettings;
-  void _v;
-  void _a;
+  // view state that older files stored in the document
+  const { vehicle: _v, showAero: _a, socOverride: _s, ...settingsRest } = rawSettings;
+  void [_v, _a, _s];
 
   // ---- components ----
   const ids = new Set<string>();
@@ -148,7 +150,7 @@ export function validateProject(raw: unknown): Normalized {
   const profile = rawProfile.filter((st): st is Project['profile'][number] => isObj(st) && typeof st.modeId === 'string' && modeIds.has(st.modeId) && isNum(st.durationS));
   if (profile.length < rawProfile.length) warnings.push(`Dropped ${rawProfile.length - profile.length} duty-profile step(s) with unknown modes.`);
 
-  const activeModeId = typeof raw.activeModeId === 'string' && modeIds.has(raw.activeModeId) ? raw.activeModeId : finalModes[0].id;
+  const modeHint = typeof raw.activeModeId === 'string' && modeIds.has(raw.activeModeId) ? raw.activeModeId : undefined;
 
   const project: Project = {
     ...blank,
@@ -158,12 +160,12 @@ export function validateProject(raw: unknown): Normalized {
     components,
     wires,
     modes: finalModes,
-    activeModeId,
     profile,
     settings: { ...blank.settings, ...(settingsRest as Partial<Project['settings']>) },
     underlay,
   } as Project;
-  return { project, warnings };
+  delete (project as Partial<Project> & { activeModeId?: unknown }).activeModeId;
+  return { project, warnings, modeHint };
 }
 
 /** Backwards-compatible helper: validate and return just the project. */

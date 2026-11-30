@@ -4,25 +4,38 @@
 
 1. **Domain-agnostic core.** `src/model` and `src/solver` know about sources, converters, wires and loads, never about "accumulators" or "FSAE". Vehicle-specific content lives in `src/data/*` (seed projects) and `src/canvas/CarUnderlay.tsx` (the outline drawing). A boat or robot is a new seed file plus, optionally, a new underlay.
 2. **One source of truth.** The whole system is a single JSON-serialisable `Project` (see `src/model/types.ts`). Everything you see is derived from it. The project is the save-file format.
-3. **Solve on every edit.** The solver is pure and fast (~1 ms for 40 nodes). Results are memoised per `(project object, mode)` in `solveCached` (`src/store/useProject.ts`), so every component that calls it during one render shares the same result.
+3. **Solve on every edit.** The solver is pure and fast (~1 ms for 40 nodes). Results are memoised per `(project object, mode, battery state)` in `solveCached` (`src/store/useProject.ts`), so everything rendered from one state shares one result.
 4. **Logic in TypeScript, shell is thin.** The Tauri side (`src-tauri`) only provides native file dialogs and filesystem access. The app runs unchanged in a browser and as an installable PWA.
 
-## Data flow
+## State
+
+The store (`src/store/useProject.ts`, Zustand) holds two kinds of state:
+
+| Document (`project`, saved to file) | View state (not in the file) |
+| --- | --- |
+| components, wires, modes, duty profile, settings, underlay, harness | viewed mode (`modeId`), battery state (`socOverride`), selection, per-view viewports, theme and panels |
+
+Switching mode or battery state never dirties the project or adds an undo step. View state is persisted separately in `localStorage` (`power-visualizer:ui`).
 
 ```
-user edit ──► store.mutate(fn)  ──► new Project (structuredClone + fn)
-                  │                       │
-                  ├─ undo stack (past/future snapshots, 150 deep)
+user edit ──► store.mutate(fn) ──► Immer produce(project, fn) ──► new Project
+                  │                 (untouched components/wires keep their identity)
+                  ├─ undo stack (past/future snapshots share structure, 150 deep)
                   ├─ autosave to localStorage (debounced 400 ms)
                   ▼
-           solveCached(project, mode) ──► SolveResult { nodes, wires, sources, issues, totals }
+     solveCached(project, modeId, socOverride) ──► SolveResult
+                  │
+   per-item selectors: useComponent · useWire · useNodeResult · useWireResult · useSeverity
                   │
      ┌────────────┼────────────┬───────────────┬──────────────┐
   canvas nodes  wire edges  inspector     reports/sankey   status bar
 ```
 
-- `mutate(fn, { record: false })` is used for continuous gestures: dragging (after a single `checkpoint()` at drag start), mode switching and SoC changes. This gives one undo step per gesture.
-- React Flow nodes are kept in local state so React Flow can own `measured` and `dragging`. They are rebuilt from the project whenever `project.components` changes. Edges are derived directly with `useMemo`.
+- **Re-render only what changed.** Canvas cards and wires subscribe through the per-item selectors. Results are compared field by field (`useShallow`), so a card re-renders only when its own component or numbers change, not on every edit.
+- **Gestures.** `checkpoint()` once at drag start, then `mutate(fn, { record: false })`, gives one undo step per drag. Schematic drags commit on release, since schematic positions don't affect the physics. Car-view drags commit every 60 ms so wire lengths and currents update live.
+- **Canvas nodes are derived, not copied.** `FlowCanvas` builds React Flow nodes in a `useMemo` from the project plus a small local map of what React Flow owns (`measured`, `dragging`, the in-progress drag position). Node objects are cached per component object in a `WeakMap`, so unchanged nodes keep their identity.
+- **Viewports.** Each canvas view remembers its camera (`viewports[view]`). It fits to content only the first time.
+- **Code splitting.** The Flow, Modes & energy, Reports and Harness views are `React.lazy` chunks. React, React Flow and the icons make up most of the ~620 kB main bundle.
 
 ## Views and coordinates
 

@@ -1,7 +1,7 @@
 import { BaseEdge, EdgeLabelRenderer, getSmoothStepPath, useInternalNode, type Edge, type EdgeProps } from '@xyflow/react';
 import { memo, useState } from 'react';
 import { domainColor } from '../model/domains';
-import { solveCached, useProject } from '../store/useProject';
+import { useProject, useWire, useWireResult } from '../store/useProject';
 import { cx } from '../ui/cx';
 import { fmtA, fmtW } from '../ui/format';
 
@@ -22,11 +22,12 @@ function centre(n: ReturnType<typeof useInternalNode>) {
 
 export const WireEdge = memo(function WireEdge(props: EdgeProps<WireEdgeT>) {
   const { id, source, target, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, selected, data } = props;
-  const project = useProject((s) => s.project);
+  const hv = useProject((s) => s.project.settings.hvThresholdV);
+  const maxDropPct = useProject((s) => s.project.settings.maxDropPct);
   const showLabels = useProject((s) => s.showLabels);
   const animate = useProject((s) => s.animate);
-  const r = solveCached(project).wires[id];
-  const w = project.wires.find((x) => x.id === id);
+  const r = useWireResult(id);
+  const w = useWire(id);
   const sN = useInternalNode(source);
   const tN = useInternalNode(target);
   const [hover, setHover] = useState(false);
@@ -60,13 +61,13 @@ export const WireEdge = memo(function WireEdge(props: EdgeProps<WireEdgeT>) {
   }
 
   const signal = w.kind === 'signal';
-  const color = signal ? 'var(--faint)' : domainColor(r.nominalV, r.ac, project.settings.hvThresholdV);
+  const color = signal ? 'var(--faint)' : domainColor(r.nominalV, r.ac, hv);
   const I = r.current;
   const live = r.live && !r.ignored;
   const width = signal ? 1.2 : widthFor(live ? I : 0);
   const flowing = live && Math.abs(I) > 1e-4;
   const dur = Math.max(0.25, 2.4 / Math.log10(3 + Math.abs(I) * 20));
-  const sev = r.utilization > 1 || (w.protectionA != null && Math.abs(I) > w.protectionA) ? 'err' : r.utilization > 0.8 || (!r.ac && r.dropPct > project.settings.maxDropPct) ? 'warn' : null;
+  const sev = r.utilization > 1 || (w.protectionA != null && Math.abs(I) > w.protectionA) ? 'err' : r.utilization > 0.8 || (!r.ac && r.dropPct > maxDropPct) ? 'warn' : null;
 
   const showLabel = selected || hover || showLabels;
 

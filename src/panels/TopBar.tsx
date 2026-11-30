@@ -86,11 +86,12 @@ export function TopBar() {
 export function ModeStrip() {
   const p = useProject((s) => s.project);
   const setMode = useProject((s) => s.setMode);
+  const modeId = useProject((s) => s.modeId);
   return (
     <div className="no-print flex h-10 shrink-0 items-center gap-1.5 overflow-x-auto border-b border-line bg-panel px-3">
       <span className="mr-1 text-[10.5px] font-semibold tracking-wider text-faint uppercase">Mode</span>
       {p.modes.map((m, i) => {
-        const active = m.id === p.activeModeId;
+        const active = m.id === modeId;
         return (
           <button
             key={m.id}
@@ -158,8 +159,8 @@ function IconBtn({ icon: I, title, onClick, disabled, active }: { icon: LucideIc
 }
 
 function SocPicker() {
-  const soc = useProject((s) => s.project.settings.socOverride);
-  const mutate = useProject((s) => s.mutate);
+  const soc = useProject((s) => s.socOverride);
+  const setUi = useProject((s) => s.setUi);
   const opts: { v: number | null; label: string; icon: LucideIcon; title: string }[] = [
     { v: null, label: 'Per-pack', icon: BatteryMedium, title: "Use each pack's own state of charge" },
     { v: 1, label: 'Full', icon: BatteryFull, title: 'All packs at 100% SoC (max voltage)' },
@@ -172,7 +173,7 @@ function SocPicker() {
         <button
           key={String(o.v)}
           title={o.title}
-          onClick={() => mutate((d) => void (d.settings.socOverride = o.v), { record: false })}
+          onClick={() => setUi({ socOverride: o.v })}
           className={cx(
             'flex h-7 items-center gap-1 rounded-lg px-2 text-[11.5px] font-medium',
             soc === o.v ? 'bg-raised text-fg ring-1 ring-line-strong' : 'text-muted hover:text-fg',

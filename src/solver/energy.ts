@@ -62,8 +62,16 @@ export interface ProfileAnalysis {
 
 type Source = Extract<Component, { kind: 'source' }>;
 
-export function analyzeProfile(project: Project, cache?: Record<string, SolveResult>): ProfileAnalysis {
-  const perMode: Record<string, SolveResult> = { ...(cache ?? {}) };
+export interface ProfileOptions {
+  /** Starting SoC applied to every source (null/undefined = each source's own). */
+  socOverride?: number | null;
+  /** Pre-solved modes at the starting SoC, keyed by mode id (reused for perMode). */
+  cache?: Record<string, SolveResult>;
+}
+
+export function analyzeProfile(project: Project, opts: ProfileOptions = {}): ProfileAnalysis {
+  const socOverride = opts.socOverride ?? null;
+  const perMode: Record<string, SolveResult> = { ...(opts.cache ?? {}) };
   const steps = project.profile.filter((st) => project.modes.some((m) => m.id === st.modeId) && st.durationS > 0);
   const durationS = steps.reduce((t, st) => t + st.durationS, 0);
   const dtMax = Math.max(MAX_DT, durationS / MAX_STEPS);
@@ -71,7 +79,7 @@ export function analyzeProfile(project: Project, cache?: Record<string, SolveRes
   const kinds = new Map(project.components.map((c) => [c.id, c.kind]));
 
   const soc: Record<string, number> = {};
-  for (const s of sources) soc[s.id] = sourceSoc(project, s);
+  for (const s of sources) soc[s.id] = sourceSoc(s, { socOverride });
   const start = { ...soc };
   const energy: Record<string, number> = {};
   const peak: Record<string, number> = {};
@@ -86,7 +94,7 @@ export function analyzeProfile(project: Project, cache?: Record<string, SolveRes
   let lastMode = '';
 
   for (const step of steps) {
-    perMode[step.modeId] ??= solve(project, step.modeId);
+    perMode[step.modeId] ??= solve(project, step.modeId, { socOverride });
     let remaining = step.durationS;
     while (remaining > 1e-9) {
       const dt = Math.min(dtMax, remaining);

@@ -8,6 +8,7 @@
 - [x] Car top and side views with the FSAE outline (aero toggle) and auto wire lengths from placement
 - [x] Operating modes matrix, short-peak modes, duty-profile simulation with SoC drain-down
 - [x] Thermal ampacity model (one model for AWG + metric), project-wide LV return path, file validation and migration, CI
+- [x] Performance and state: Immer structural sharing, per-item selectors, mode and battery state as view state, per-view viewports, lazy-loaded views
 - [x] Sankey power flow with loss breakdown
 - [x] Reports: power budget, wire table, fuses and channels, BOM, all checks; CSV export and print to PDF
 - [x] Harness JSON import with heuristic field mapping, component matching and wire creation

@@ -25,7 +25,8 @@ export function ReportsView() {
   const select = useProject((s) => s.select);
   const toast = useProject((s) => s.toast);
   const [tab, setTab] = useState<Tab>('budget');
-  const all = useMemo(() => project.modes.map((m) => [m, solveCached(project, m.id)] as const), [project]);
+  const socOverride = useProject((s) => s.socOverride);
+  const all = useMemo(() => project.modes.map((m) => [m, solveCached(project, m.id, socOverride)] as const), [project, socOverride]);
   const name = (id: string) => project.components.find((c) => c.id === id)?.name ?? '?';
 
   const table: Table = useMemo(() => {

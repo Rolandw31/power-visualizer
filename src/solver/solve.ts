@@ -133,15 +133,17 @@ export function motorDemandW(c: Extract<Component, { kind: 'motor' }>, modeId: s
 }
 
 export interface SolveOptions {
-  /** Per-source state of charge (0..1), overriding settings and the source's own SoC. Used by the duty-profile simulation. */
+  /** Per-source state of charge (0..1), overriding everything else. Used by the duty-profile simulation. */
   soc?: Record<string, number>;
+  /** One SoC (0..1) applied to every source, e.g. the toolbar's Full / 50% / Empty. */
+  socOverride?: number | null;
 }
 
-export function sourceSoc(p: Project, c: Extract<Component, { kind: 'source' }>, opts?: SolveOptions): number {
-  return opts?.soc?.[c.id] ?? p.settings.socOverride ?? c.params.soc;
+export function sourceSoc(c: Extract<Component, { kind: 'source' }>, opts?: SolveOptions): number {
+  return opts?.soc?.[c.id] ?? opts?.socOverride ?? c.params.soc;
 }
 
-export function solve(project: Project, modeId: string = project.activeModeId, opts?: SolveOptions): SolveResult {
+export function solve(project: Project, modeId: string, opts?: SolveOptions): SolveResult {
   const t0 = performance.now();
   const s = project.settings;
   const issues: Issue[] = [];
@@ -264,7 +266,7 @@ export function solve(project: Project, modeId: string = project.activeModeId, o
     for (const id of order) {
       const c = comps.get(id)!;
       if (c.kind === 'source') {
-        const voc = packOcv(c.params, sourceSoc(project, c, opts));
+        const voc = packOcv(c.params, sourceSoc(c, opts));
         const iout = sumChildCurrent(id);
         vin.set(id, voc);
         vout.set(id, voc - iout * packResistance(c.params));

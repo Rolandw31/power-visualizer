@@ -205,7 +205,6 @@ export interface Project {
   components: Component[];
   wires: Wire[];
   modes: Mode[];
-  activeModeId: string;
   /** Drive/duty cycle for energy analysis (e.g. an endurance event). */
   profile: ProfileStep[];
   settings: ProjectSettings;
@@ -238,8 +237,6 @@ export interface ProjectSettings {
   slackMm: number;
   /** Voltage above which a domain is treated as high voltage (FSAE: 60 V DC). */
   hvThresholdV: number;
-  /** Battery state override for all sources: null = use each source's own SoC. */
-  socOverride: number | null;
   /** Return path for low-voltage wires that don't set their own. */
   lvReturnPath: ReturnPath;
 }

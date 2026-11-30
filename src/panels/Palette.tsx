@@ -1,6 +1,6 @@
 import { Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { DND_MIME } from '../canvas/FlowCanvas';
+import { DND_MIME } from '../canvas/geometry';
 import { PALETTE, type PaletteItem } from '../model/library';
 import { useProject } from '../store/useProject';
 import { Icon } from '../ui/Icon';

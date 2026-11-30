@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { FlowCanvas } from './canvas/FlowCanvas';
 import { Inspector } from './panels/Inspector';
 import { Palette } from './panels/Palette';
@@ -6,10 +6,11 @@ import { StatusBar, Toasts } from './panels/StatusBar';
 import { doOpen, doSave } from './io/actions';
 import { ModeStrip, TopBar } from './panels/TopBar';
 import { useProject, type View } from './store/useProject';
-import { HarnessView } from './views/HarnessView';
-import { ModesView } from './views/ModesView';
-import { ReportsView } from './views/ReportsView';
-import { SankeyView } from './views/SankeyView';
+// Secondary views are split into their own chunks and loaded on first use.
+const SankeyView = lazy(() => import('./views/SankeyView').then((m) => ({ default: m.SankeyView })));
+const ModesView = lazy(() => import('./views/ModesView').then((m) => ({ default: m.ModesView })));
+const ReportsView = lazy(() => import('./views/ReportsView').then((m) => ({ default: m.ReportsView })));
+const HarnessView = lazy(() => import('./views/HarnessView').then((m) => ({ default: m.HarnessView })));
 
 const VIEW_KEYS: View[] = ['schematic', 'top', 'side', 'sankey', 'modes', 'reports', 'harness'];
 
@@ -78,10 +79,12 @@ export default function App() {
         {leftOpen && canvas && <Palette />}
         <main className="relative min-w-0 flex-1">
           {canvas && <FlowCanvas view={view} />}
-          {view === 'sankey' && <SankeyView />}
-          {view === 'modes' && <ModesView />}
-          {view === 'reports' && <ReportsView />}
-          {view === 'harness' && <HarnessView />}
+          <Suspense fallback={<div className="flex h-full items-center justify-center bg-canvas text-[12px] text-faint">Loading…</div>}>
+            {view === 'sankey' && <SankeyView />}
+            {view === 'modes' && <ModesView />}
+            {view === 'reports' && <ReportsView />}
+            {view === 'harness' && <HarnessView />}
+          </Suspense>
         </main>
         {rightOpen && <Inspector />}
       </div>

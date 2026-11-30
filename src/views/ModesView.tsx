@@ -59,9 +59,12 @@ export function ModesView() {
   const project = useProject((s) => s.project);
   const mutate = useProject((s) => s.mutate);
   const select = useProject((s) => s.select);
+  const modeId = useProject((s) => s.modeId);
+  const setMode = useProject((s) => s.setMode);
+  const socOverride = useProject((s) => s.socOverride);
   // The profile simulation runs a few hundred solves; defer it so matrix edits stay snappy.
   const deferred = useDeferredValue(project);
-  const energy = useMemo(() => analyzeProfile(deferred, Object.fromEntries(deferred.modes.map((m) => [m.id, solveCached(deferred, m.id)]))), [deferred]);
+  const energy = useMemo(() => analyzeProfile(deferred, { socOverride, cache: Object.fromEntries(deferred.modes.map((m) => [m.id, solveCached(deferred, m.id, socOverride)])) }), [deferred, socOverride]);
 
   const rows = project.components.filter((c) => c.kind === 'load' || c.kind === 'motor' || c.kind === 'protection');
   const groups = new Map<string, Component[]>();
@@ -78,21 +81,21 @@ export function ModesView() {
       c.modes[modeId] = { ...c.modes[modeId], closed };
     });
 
-  const addMode = () =>
+  const addMode = () => {
+    const id = uid('mode');
     mutate((d) => {
-      const base = d.modes.find((m) => m.id === d.activeModeId)!;
-      const id = uid('mode');
+      const base = d.modes.find((m) => m.id === modeId) ?? d.modes[0];
       d.modes.push({ id, name: `${base.name} copy`, color: '#94a3b8', description: '' });
       for (const c of d.components) if (c.modes[base.id]) c.modes[id] = { ...c.modes[base.id] };
-      d.activeModeId = id;
     });
+    setMode(id);
+  };
   const deleteMode = (id: string) =>
     mutate((d) => {
       if (d.modes.length <= 1) return;
       d.modes = d.modes.filter((m) => m.id !== id);
       for (const c of d.components) delete c.modes[id];
       d.profile = d.profile.filter((p) => p.modeId !== id);
-      if (d.activeModeId === id) d.activeModeId = d.modes[0].id;
     });
 
   return (
@@ -154,7 +157,7 @@ export function ModesView() {
             title="Duty profile"
             sub="Sequence of modes used for energy integration"
             right={
-              <Button variant="outline" onClick={() => mutate((d) => void d.profile.push({ modeId: d.activeModeId, durationS: 60 }))}>
+              <Button variant="outline" onClick={() => mutate((d) => void d.profile.push({ modeId, durationS: 60 }))}>
                 <Plus size={14} /> Step
               </Button>
             }
@@ -208,15 +211,15 @@ export function ModesView() {
                   {project.modes.map((m) => (
                     <th key={m.id} className="min-w-[132px] px-1 pb-2 align-bottom">
                       <div
-                        className={cx('group rounded-lg border p-2 text-left transition-colors', m.id === project.activeModeId ? 'border-line-strong bg-raised' : 'border-transparent hover:bg-raised')}
-                        style={m.id === project.activeModeId ? { borderColor: m.color } : undefined}
+                        className={cx('group rounded-lg border p-2 text-left transition-colors', m.id === modeId ? 'border-line-strong bg-raised' : 'border-transparent hover:bg-raised')}
+                        style={m.id === modeId ? { borderColor: m.color } : undefined}
                       >
                         <div className="flex items-center gap-1.5">
                           <input type="color" value={m.color} className="h-3.5 w-3.5 cursor-pointer rounded-full border-0 bg-transparent p-0" onChange={(e) => mutate((d) => void (d.modes.find((x) => x.id === m.id)!.color = e.target.value))} />
                           <input
                             defaultValue={m.name}
                             key={m.name}
-                            onFocus={() => mutate((d) => void (d.activeModeId = m.id), { record: false })}
+                            onFocus={() => setMode(m.id)}
                             onBlur={(e) => e.target.value.trim() && e.target.value !== m.name && mutate((d) => void (d.modes.find((x) => x.id === m.id)!.name = e.target.value.trim()))}
                             className="w-full min-w-0 bg-transparent font-semibold outline-none"
                           />
@@ -232,7 +235,7 @@ export function ModesView() {
                           {project.components
                             .filter((c) => c.kind === 'source')
                             .map((c) => (
-                              <div key={c.id}>{fmtW(solveCached(project, m.id).sources[c.id].power)}</div>
+                              <div key={c.id}>{fmtW(solveCached(project, m.id, socOverride).sources[c.id].power)}</div>
                             ))}
                         </div>
                       </div>

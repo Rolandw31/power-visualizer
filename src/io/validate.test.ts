@@ -22,6 +22,17 @@ describe('project file validation', () => {
     expect(project.settings.lvReturnPath).toBe('wire');
   });
 
+  it('moves view state out of older files (activeModeId → hint, socOverride dropped)', () => {
+    const p = JSON.parse(JSON.stringify(createLhreProject()));
+    p.activeModeId = 'accel';
+    p.settings.socOverride = 0;
+    const { project, modeHint, warnings } = validateProject(p);
+    expect(modeHint).toBe('accel');
+    expect('activeModeId' in project).toBe(false);
+    expect('socOverride' in project.settings).toBe(false);
+    expect(warnings).toEqual([]);
+  });
+
   it('drops bad records and reports every repair', () => {
     const p = JSON.parse(JSON.stringify(createLhreProject()));
     p.components.push({ id: 'x', kind: 'teleporter', params: {} });

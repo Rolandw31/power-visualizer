@@ -6,7 +6,7 @@ import { iconFor } from '../model/library';
 import type { Component, LoadLevel, Wire } from '../model/types';
 import { GAUGES, INSULATION, autoLength, effectiveReturnPath, gaugeSpec } from '../model/wire';
 import { isClosed, levelOf, type Issue, type SolveResult } from '../solver/solve';
-import { solveCached, useProject } from '../store/useProject';
+import { useProject, useSolution } from '../store/useProject';
 import { Bar, Button, NumberField, Row, Section, Select, Stat, TextField, Toggle } from '../ui/controls';
 import { cx } from '../ui/cx';
 import { fmtA, fmtDuration, fmtLen, fmtOhm, fmtV, fmtW, pct } from '../ui/format';
@@ -15,7 +15,7 @@ import { Icon } from '../ui/Icon';
 export function Inspector() {
   const project = useProject((s) => s.project);
   const selection = useProject((s) => s.selection);
-  const r = solveCached(project);
+  const r = useSolution();
   const c = selection?.type === 'component' ? project.components.find((x) => x.id === selection.id) : undefined;
   const w = selection?.type === 'wire' ? project.wires.find((x) => x.id === selection.id) : undefined;
   return (
@@ -59,7 +59,8 @@ function IssueList({ issues, empty }: { issues: Issue[]; empty?: string }) {
 function SystemOverview({ r }: { r: SolveResult }) {
   const project = useProject((s) => s.project);
   const mutate = useProject((s) => s.mutate);
-  const mode = project.modes.find((m) => m.id === project.activeModeId);
+  const modeId = useProject((st) => st.modeId);
+  const mode = project.modes.find((m) => m.id === modeId);
   const s = project.settings;
   const t = r.totals;
   const cats = Object.entries(t.byCategory)
@@ -250,7 +251,8 @@ function ComponentInspector({ c, r }: { c: Component; r: SolveResult }) {
   const n = r.nodes[c.id];
   const hv = project.settings.hvThresholdV;
   const color = domainColor(n.nominalV, n.ac, hv);
-  const mode = project.modes.find((m) => m.id === project.activeModeId)!;
+  const modeId = useProject((s) => s.modeId);
+  const mode = project.modes.find((m) => m.id === modeId)!;
   const issues = r.issues.filter((i) => i.targetId === c.id || (i.targetType === 'wire' && project.wires.find((w) => w.id === i.targetId)?.to === c.id));
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const P = (fn: (p: any) => void) => update(c.id, (d) => fn(d.params));

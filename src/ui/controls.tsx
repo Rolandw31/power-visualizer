@@ -1,5 +1,5 @@
 import { ChevronDown } from 'lucide-react';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { cx } from './cx';
 
 
@@ -50,7 +50,12 @@ export function NumberField({
   disabled?: boolean;
 }) {
   const [text, setText] = useState(value == null ? '' : String(round(value)));
-  useEffect(() => setText(value == null ? '' : String(round(value))), [value]);
+  // Reset the draft when the value changes from outside (React's "adjust state on prop change" pattern).
+  const [seen, setSeen] = useState(value);
+  if (seen !== value) {
+    setSeen(value);
+    setText(value == null ? '' : String(round(value)));
+  }
   const commit = () => {
     if (text.trim() === '') return onChange(null);
     const n = Number(text);
@@ -93,7 +98,11 @@ function round(v: number) {
 
 export function TextField({ value, onChange, placeholder, multiline }: { value: string; onChange: (v: string) => void; placeholder?: string; multiline?: boolean }) {
   const [text, setText] = useState(value);
-  useEffect(() => setText(value), [value]);
+  const [seen, setSeen] = useState(value);
+  if (seen !== value) {
+    setSeen(value);
+    setText(value);
+  }
   if (multiline)
     return <textarea className="field" rows={3} value={text} placeholder={placeholder} onChange={(e) => setText(e.target.value)} onBlur={() => text !== value && onChange(text)} />;
   return (

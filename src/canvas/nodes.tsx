@@ -5,8 +5,8 @@ import { packOcv } from '../model/battery';
 import { domainColor } from '../model/domains';
 import { iconFor } from '../model/library';
 import type { Component, LoadLevel } from '../model/types';
-import { isClosed, levelOf, sourceSoc, type Issue } from '../solver/solve';
-import { solveCached, useProject } from '../store/useProject';
+import { isClosed, levelOf, sourceSoc } from '../solver/solve';
+import { useComponent, useNodeResult, useProject, useSeverity } from '../store/useProject';
 import { cx } from '../ui/cx';
 import { fmtA, fmtV, fmtW } from '../ui/format';
 import { Icon } from '../ui/Icon';
@@ -42,21 +42,14 @@ function subtitle(c: Component): string {
   }
 }
 
-function worst(issues: Issue[], id: string): Issue['severity'] | null {
-  let s: Issue['severity'] | null = null;
-  for (const i of issues) {
-    if (i.targetId !== id) continue;
-    if (i.severity === 'error') return 'error';
-    if (i.severity === 'warning') s = 'warning';
-  }
-  return s;
-}
-
+/** Everything a node card needs, each piece subscribed separately so a card only re-renders when its own data changes. */
 function useNodeModel(cid: string) {
-  const project = useProject((s) => s.project);
-  const c = project.components.find((x) => x.id === cid);
-  const r = solveCached(project);
-  return { project, c, n: r.nodes[cid], sev: worst(r.issues, cid), mode: project.activeModeId, hv: project.settings.hvThresholdV };
+  const c = useComponent(cid);
+  const n = useNodeResult(cid);
+  const sev = useSeverity(cid);
+  const mode = useProject((s) => s.modeId);
+  const hv = useProject((s) => s.project.settings.hvThresholdV);
+  return { c, n, sev, mode, hv };
 }
 
 const LEVELS: LoadLevel[] = ['off', 'nominal', 'peak'];
@@ -174,8 +167,8 @@ export const PowerNode = memo(function PowerNode({ data, selected }: NodeProps<P
 });
 
 function SocBar({ c }: { c: Extract<Component, { kind: 'source' }> }) {
-  const project = useProject((s) => s.project);
-  const soc = sourceSoc(project, c);
+  const socOverride = useProject((s) => s.socOverride);
+  const soc = sourceSoc(c, { socOverride });
   return (
     <div className="flex items-center gap-1.5" title={`SoC ${Math.round(soc * 100)}% · OCV ${fmtV(packOcv(c.params, soc))}`}>
       <div className="h-1.5 w-12 overflow-hidden rounded-full bg-line">

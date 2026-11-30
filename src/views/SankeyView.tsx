@@ -1,7 +1,7 @@
 import { sankey, sankeyLinkHorizontal, type SankeyLink, type SankeyNode } from 'd3-sankey';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { domainColor } from '../model/domains';
-import { solveCached, useProject } from '../store/useProject';
+import { useProject, useSolution } from '../store/useProject';
 import { Segmented } from '../ui/controls';
 import { fmtW } from '../ui/format';
 
@@ -23,7 +23,8 @@ const LOSS_COLOR = '#f87171';
 export function SankeyView() {
   const project = useProject((s) => s.project);
   const select = useProject((s) => s.select);
-  const r = solveCached(project);
+  const r = useSolution();
+  const modeId = useProject((s) => s.modeId);
   const sources = project.components.filter((c) => c.kind === 'source');
   const [srcId, setSrcId] = useState(sources[0]?.id ?? '');
   const box = useRef<HTMLDivElement>(null);
@@ -107,7 +108,7 @@ export function SankeyView() {
   }, [graph, size]);
 
   const total = r.sources[srcId]?.power ?? 0;
-  const mode = project.modes.find((m) => m.id === project.activeModeId);
+  const mode = project.modes.find((m) => m.id === modeId);
 
   return (
     <div className="flex h-full flex-col bg-canvas">

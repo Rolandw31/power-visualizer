@@ -345,6 +345,9 @@ const wires: Wire[] = [
   wire('reg5', 'wss', 'AWG 24'),
 ];
 
+/** Mode shown when the LHRE template is first opened. */
+export const LHRE_DEFAULT_MODE = 'endu';
+
 export function createLhreProject(): Project {
   const p: Project = {
     version: 1,
@@ -353,7 +356,6 @@ export function createLhreProject(): Project {
     components: structuredClone(components),
     wires: structuredClone(wires),
     modes: MODES.map((m) => ({ ...m })),
-    activeModeId: 'endu',
     profile: [
       { modeId: 'glv', durationS: 300 },
       { modeId: 'pre', durationS: 5 },
@@ -368,7 +370,6 @@ export function createLhreProject(): Project {
       routingFactor: 1.3,
       slackMm: 150,
       hvThresholdV: 60,
-      socOverride: null,
       lvReturnPath: 'wire',
     },
     underlay: { kind: 'fsae-car', options: { aero: true } },
@@ -389,7 +390,6 @@ export function createBlankProject(): Project {
       { id: 'nominal', name: 'Nominal', color: '#4ade80' },
       { id: 'peak', name: 'Peak', color: '#ff5d5d' },
     ],
-    activeModeId: 'nominal',
     profile: [{ modeId: 'nominal', durationS: 3600 }],
     settings: {
       maxDropPct: 5,
@@ -399,7 +399,6 @@ export function createBlankProject(): Project {
       routingFactor: 1.3,
       slackMm: 150,
       hvThresholdV: 60,
-      socOverride: null,
       lvReturnPath: 'wire',
     },
     underlay: { kind: 'none', options: {} },

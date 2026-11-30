@@ -1,6 +1,6 @@
 import { AlertTriangle, CheckCircle2, OctagonAlert, X } from 'lucide-react';
 import { domainColor } from '../model/domains';
-import { solveCached, useProject } from '../store/useProject';
+import { useProject, useSolution } from '../store/useProject';
 import { Kbd } from '../ui/controls';
 import { cx } from '../ui/cx';
 import { fmtA, fmtV, fmtW } from '../ui/format';
@@ -9,7 +9,7 @@ export function StatusBar() {
   const project = useProject((s) => s.project);
   const select = useProject((s) => s.select);
   const setUi = useProject((s) => s.setUi);
-  const r = solveCached(project);
+  const r = useSolution();
   const err = r.issues.filter((i) => i.severity === 'error').length;
   const warn = r.issues.filter((i) => i.severity === 'warning').length;
   return (

@@ -14,7 +14,6 @@ const settings: Project['settings'] = {
   routingFactor: 1,
   slackMm: 0,
   hvThresholdV: 60,
-  socOverride: null,
   lvReturnPath: 'wire',
 };
 
@@ -51,7 +50,6 @@ function project(components: Component[], wires: Wire[]): Project {
     components,
     wires,
     modes: [{ id: 'm', name: 'm', color: '#fff' }],
-    activeModeId: 'm',
     profile: [{ modeId: 'm', durationS: 3600 }],
     settings,
     underlay: { kind: 'none', options: {} },
@@ -72,7 +70,7 @@ describe('solver: battery → wire → resistive load', () => {
       params: { model: 'resistance', nominal: R, peak: R, minV: 0, maxV: 100, category: 'other' },
     };
     const p = project([bat, load], [wire('w', 'b', 'l', 2000)]);
-    const r = solve(p);
+    const r = solve(p, 'm');
     const voc = packOcv(bat.kind === 'source' ? bat.params : (null as never), 1);
     const rWire = 2 * ohmsPerMetre('AWG 18', 20) * 2; // 2 m out + back
     const rInt = packResistance((bat as Extract<Component, { kind: 'source' }>).params);
@@ -105,7 +103,7 @@ describe('solver: converter efficiency', () => {
       params: { model: 'power', nominal: 10, peak: 10, minV: 4, maxV: 6, category: 'other' },
     };
     const p = project([battery(), conv, load], [wire('w1', 'b', 'c', 0), wire('w2', 'c', 'l', 0)]);
-    const r = solve(p);
+    const r = solve(p, 'm');
     expect(r.nodes.c.pin).toBeCloseTo(12.5, 6);
     expect(r.nodes.l.iin).toBeCloseTo(2, 6);
     expect(r.totals.conversionLossW).toBeCloseTo(2.5, 6);
@@ -132,7 +130,7 @@ describe('solver: open contactor de-energises downstream', () => {
       modes: {},
       params: { model: 'power', nominal: 50, peak: 50, minV: 10, maxV: 40, category: 'other' },
     };
-    const r = solve(project([battery(), sw, load], [wire('w1', 'b', 's', 100), wire('w2', 's', 'l', 100)]));
+    const r = solve(project([battery(), sw, load], [wire('w1', 'b', 's', 100), wire('w2', 's', 'l', 100)]), 'm');
     expect(r.nodes.l.powered).toBe(false);
     expect(r.sources.b.current).toBe(0);
   });

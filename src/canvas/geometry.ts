@@ -12,3 +12,6 @@ export function fromFlow(view: 'top' | 'side', f: { x: number; y: number }, prev
     ? { x: Math.round(f.x / MM_TO_PX), y: Math.round(-f.y / MM_TO_PX), z: prev.z }
     : { x: Math.round(f.x / MM_TO_PX), y: prev.y, z: Math.round(-f.y / MM_TO_PX) };
 }
+
+/** Drag-and-drop MIME type for palette items. */
+export const DND_MIME = 'application/x-power-visualizer-item';
