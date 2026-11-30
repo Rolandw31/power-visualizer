@@ -38,8 +38,8 @@ Physical frame for the FSAE seed: origin is the rear axle centreline on the grou
 
 | Path | Responsibility |
 | --- | --- |
-| `model/types.ts` | The data model. Change it first, then update `io/file.ts › normalizeProject` so old files still load. |
-| `model/wire.ts` | Gauge table (AWG + metric), copper resistance with temperature, ampacity, insulation and bundle derating. |
+| `model/types.ts` | The data model. Change it first, then add a migration to `io/validate.ts` so old files still load. |
+| `model/wire.ts` | Gauges (AWG + metric), copper resistance with temperature, the thermal ampacity model, return-path defaults. |
 | `model/battery.ts` | Pack OCV(SoC), internal resistance, energy. |
 | `model/library.ts` | Palette templates and default parameters. |
 | `model/domains.ts` | Voltage-domain classes and colours. |
@@ -49,7 +49,12 @@ Physical frame for the FSAE seed: origin is the rear axle centreline on the grou
 | `canvas/*` | React Flow canvas, nodes (`PowerNode` card with zoom level-of-detail, `PinNode` car marker), animated `WireEdge`, `CarUnderlay`. |
 | `panels/*` | App chrome: top bar (views, file menu, SoC), mode strip, palette, inspector, status bar. |
 | `views/*` | Non-canvas views: Sankey, modes and energy matrix, reports, harness import. |
+| `io/validate.ts` | Validation and migration for every project that's loaded (opened files and the local autosave). It drops or repairs bad records and reports each repair. |
 | `io/*` | Open/save (Tauri → File System Access API → download fallback), CSV/PNG export, harness JSON heuristics. |
+
+## Physical-view underlay
+
+`project.underlay = { kind, options }` picks the outline behind the top and side views. `'fsae-car'` draws the LHRE car (`options.aero` toggles the wings), and any other kind draws a plain millimetre grid. To support a boat or robot, add a drawing for a new kind in `canvas/CarUnderlay.tsx`. The model itself stays vehicle-free.
 
 ## Adding things
 

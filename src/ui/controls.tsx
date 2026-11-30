@@ -1,9 +1,7 @@
 import { ChevronDown } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
+import { cx } from './cx';
 
-export function cx(...c: (string | false | null | undefined)[]) {
-  return c.filter(Boolean).join(' ');
-}
 
 export function Section({ title, children, right, defaultOpen = true }: { title: string; children: ReactNode; right?: ReactNode; defaultOpen?: boolean }) {
   const [open, setOpen] = useState(defaultOpen);

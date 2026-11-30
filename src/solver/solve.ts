@@ -14,7 +14,7 @@
  *
  * See docs/SOLVER.md for the full derivation and limitations.
  */
-import { packCapacityAh, packMaxCurrent, packNominalV, packOcv, packResistance, packUsableWh } from '../model/battery';
+import { packCapacityAh, packNominalV, packOcv, packResistance, packUsableWh } from '../model/battery';
 import type { Component, LoadLevel, Project, Wire } from '../model/types';
 import { wireAmpacity, wireConductorResistance, wireLengthMm, wireLoopResistance } from '../model/wire';
 
@@ -132,11 +132,16 @@ export function motorDemandW(c: Extract<Component, { kind: 'motor' }>, modeId: s
   return levelValue(levelOf(c, modeId), c.params.nominalKW, c.params.peakKW) * 1000;
 }
 
-export function sourceSoc(p: Project, c: Extract<Component, { kind: 'source' }>): number {
-  return p.settings.socOverride ?? c.params.soc;
+export interface SolveOptions {
+  /** Per-source state of charge (0..1), overriding settings and the source's own SoC. Used by the duty-profile simulation. */
+  soc?: Record<string, number>;
 }
 
-export function solve(project: Project, modeId: string = project.activeModeId): SolveResult {
+export function sourceSoc(p: Project, c: Extract<Component, { kind: 'source' }>, opts?: SolveOptions): number {
+  return opts?.soc?.[c.id] ?? p.settings.socOverride ?? c.params.soc;
+}
+
+export function solve(project: Project, modeId: string = project.activeModeId, opts?: SolveOptions): SolveResult {
   const t0 = performance.now();
   const s = project.settings;
   const issues: Issue[] = [];
@@ -246,7 +251,7 @@ export function solve(project: Project, modeId: string = project.activeModeId): 
     const len = wireLengthMm(w, a.physical, b.physical, s);
     wLen.set(w.id, len);
     const ac = isAc.get(w.from) ?? false;
-    wR.set(w.id, ac ? wireConductorResistance(w, len, s) : wireLoopResistance(w, len, s));
+    wR.set(w.id, ac ? wireConductorResistance(w, len, s) : wireLoopResistance(w, len, s, nominalV.get(w.from) ?? 0));
   }
 
   let iterations = 0;
@@ -259,7 +264,7 @@ export function solve(project: Project, modeId: string = project.activeModeId): 
     for (const id of order) {
       const c = comps.get(id)!;
       if (c.kind === 'source') {
-        const voc = packOcv(c.params, sourceSoc(project, c));
+        const voc = packOcv(c.params, sourceSoc(project, c, opts));
         const iout = sumChildCurrent(id);
         vin.set(id, voc);
         vout.set(id, voc - iout * packResistance(c.params));
@@ -352,7 +357,9 @@ export function solve(project: Project, modeId: string = project.activeModeId): 
             const pe = pm >= 0 ? pm / c.params.efficiency : pm * c.params.efficiency;
             mech.set(id, pm);
             Pin = pe;
-            I = fedAc ? pe / (SQRT3 * v * 0.9) : pe / v;
+            const drive = fw ? comps.get(fw.from) : undefined;
+            const pf = drive?.kind === 'inverter' ? drive.params.powerFactor : 0.9;
+            I = fedAc ? pe / (SQRT3 * v * pf) : pe / v;
             Pout = pm;
             break;
           }
@@ -554,7 +561,6 @@ export function solve(project: Project, modeId: string = project.activeModeId): 
         issues.push(issue('error', 'component', c.id, 'cell-current', `${c.name}: ${Math.abs(cellI).toFixed(1)} A per cell exceeds the ${cellLimit} A ${limitName} rating.`));
       else if (Math.abs(cellI) > 0.8 * cellLimit)
         issues.push(issue('warning', 'component', c.id, 'cell-current', `${c.name}: ${Math.abs(cellI).toFixed(1)} A per cell (${Math.round((100 * Math.abs(cellI)) / cellLimit)}% of ${limitName} rating).`));
-      void packMaxCurrent;
       if (n.vout < p.cell.cutoffV * p.series)
         issues.push(issue('error', 'component', c.id, 'sag', `${c.name}: terminal voltage sags to ${n.vout.toFixed(1)} V, below the ${(p.cell.cutoffV * p.series).toFixed(1)} V cutoff.`));
       if (p.powerLimitKW && P > p.powerLimitKW * 1000)

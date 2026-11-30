@@ -1,5 +1,7 @@
 # Power Visualizer
 
+[![CI](https://github.com/Rolandw31/power-visualizer/actions/workflows/ci.yml/badge.svg)](https://github.com/Rolandw31/power-visualizer/actions/workflows/ci.yml)
+
 An interactive power-flow calculator and harness visualizer for large electrical systems. You can model an EV, an autonomous boat or a humanoid robot as sources, converters, distribution, protection and loads joined by real wires, then see live voltage, current, power, losses and design-rule violations as you edit.
 
 The first model is the **LHRE EV (2026–27)**: a 132s3p Molicel RS50 accumulator driving one inverter and a rear motor, plus a 7s3p Molicel P45B 24 V GLV pack feeding the PDU.
@@ -11,7 +13,7 @@ The first model is the **LHRE EV (2026–27)**: a 132s3p Molicel RS50 accumulato
 | **Schematic** | A drag-and-drop power tree. Drag from a component's output ● to another's input ● to add a wire. Wires animate in the direction current flows, get thicker with more amps, and are colour-coded by voltage domain (HV, 3-phase AC, 24 V GLV, 5 V…). Click a chip on a card to toggle a contactor or cycle a load between off, nominal and peak. |
 | **Car top / side** | The same system drawn over the FSAE car outline (aero package can be toggled). Drag markers to where the parts physically sit, and wire lengths are recalculated from the routed distance. |
 | **Flow** | A Sankey diagram from each source through the tree to the loads, with cell heating, wire, contact, conversion and motor losses split out. |
-| **Modes & energy** | Operating modes (GLV only, precharge, ready to drive, endurance, acceleration, regen) as a matrix of every load and switch. A duty profile is integrated for energy used, margin and runtime. |
+| **Modes & energy** | Operating modes (GLV only, precharge, ready to drive, endurance, acceleration, regen) as a matrix of every load and switch. A duty profile is simulated with the packs draining as it runs, giving energy used, a voltage and charge trace, and the time each problem first appears. |
 | **Reports** | Power budget per mode, wire table (worst case across modes), fuse and PDU-channel sizing, BOM with wire lengths per gauge, and every check in every mode. Exports to CSV or prints to PDF. |
 | **Harness** | Import harness / signal-list JSON. Fields are auto-mapped and can be remapped. Signals are matched to components and can be turned into wires in one click. |
 

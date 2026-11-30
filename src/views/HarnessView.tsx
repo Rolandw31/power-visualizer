@@ -5,7 +5,8 @@ import { applyMapping, guessMapping, looksLikePower, parseHarnessJson, type Fiel
 import type { Component, HarnessSignal } from '../model/types';
 import { GAUGES } from '../model/wire';
 import { useProject } from '../store/useProject';
-import { Button, cx, Toggle } from '../ui/controls';
+import { Button, Toggle } from '../ui/controls';
+import { cx } from '../ui/cx';
 
 const FIELDS: HarnessField[] = ['name', 'from', 'to', 'connector', 'pin', 'gauge', 'color', 'type'];
 

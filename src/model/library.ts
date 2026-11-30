@@ -230,8 +230,8 @@ export function instantiate(item: PaletteItem, schematic: Vec2, physical: Vec3):
   return { ...base, id: uid(item.kind), schematic, physical, modes: {} } as Component;
 }
 
-export function defaultWire(from: string, to: string, fromNominalV: number): Wire {
-  const hv = fromNominalV > 60;
+export function defaultWire(from: string, to: string, fromNominalV: number, hvThresholdV: number): Wire {
+  const hv = fromNominalV > hvThresholdV;
   return {
     id: uid('w'),
     from,
@@ -241,6 +241,5 @@ export function defaultWire(from: string, to: string, fromNominalV: number): Wir
     parallel: 1,
     insulation: hv ? 'silicone150' : 'xlpe105',
     lengthMm: null,
-    returnPath: 'wire',
   };
 }

@@ -5,8 +5,8 @@
  */
 import { ViewportPortal } from '@xyflow/react';
 import { memo } from 'react';
+import { MM_TO_PX } from './geometry';
 
-export const MM_TO_PX = 0.5;
 const K = MM_TO_PX;
 
 const WB = 1550; // wheelbase
@@ -229,7 +229,13 @@ function SideView({ aero }: { aero: boolean }) {
   );
 }
 
-export const CarUnderlay = memo(function CarUnderlay({ view, aero }: { view: 'top' | 'side'; aero: boolean }) {
+/**
+ * Physical-view background. `kind` picks the drawing: 'fsae-car' is the LHRE car outline;
+ * anything else (e.g. 'none') gets a plain millimetre grid so other systems still have a frame.
+ */
+export const CarUnderlay = memo(function CarUnderlay({ view, kind, options }: { view: 'top' | 'side'; kind: string; options: Record<string, boolean> }) {
+  const aero = options.aero ?? true;
+  const car = kind === 'fsae-car';
   return (
     <ViewportPortal>
       <svg
@@ -237,20 +243,19 @@ export const CarUnderlay = memo(function CarUnderlay({ view, aero }: { view: 'to
         width={1}
         height={1}
       >
-        {view === 'top' ? <TopView aero={aero} /> : <SideView aero={aero} />}
+        {!car ? (
+          view === 'top' ? (
+            <Grid x0={-1000} x1={3000} y0={-1500} y1={1500} label="TOP · mm" />
+          ) : (
+            <Grid x0={-1000} x1={3000} y0={0} y1={2000} label="SIDE · mm" />
+          )
+        ) : view === 'top' ? (
+          <TopView aero={aero} />
+        ) : (
+          <SideView aero={aero} />
+        )}
       </svg>
     </ViewportPortal>
   );
 });
 
-/** Physical (mm) → flow coordinates. */
-export function toFlow(view: 'top' | 'side', p: { x: number; y: number; z: number }) {
-  return view === 'top' ? { x: p.x * K, y: -p.y * K } : { x: p.x * K, y: -p.z * K };
-}
-
-/** Flow coordinates → physical (mm), keeping the axis that this view cannot see. */
-export function fromFlow(view: 'top' | 'side', f: { x: number; y: number }, prev: { x: number; y: number; z: number }) {
-  return view === 'top'
-    ? { x: Math.round(f.x / K), y: Math.round(-f.y / K), z: prev.z }
-    : { x: Math.round(f.x / K), y: prev.y, z: Math.round(-f.y / K) };
-}

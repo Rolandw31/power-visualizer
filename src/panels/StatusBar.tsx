@@ -1,7 +1,8 @@
 import { AlertTriangle, CheckCircle2, OctagonAlert, X } from 'lucide-react';
 import { domainColor } from '../model/domains';
 import { solveCached, useProject } from '../store/useProject';
-import { cx, Kbd } from '../ui/controls';
+import { Kbd } from '../ui/controls';
+import { cx } from '../ui/cx';
 import { fmtA, fmtV, fmtW } from '../ui/format';
 
 export function StatusBar() {

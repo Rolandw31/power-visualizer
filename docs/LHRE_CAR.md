@@ -35,8 +35,8 @@ Source: `src/data/lhre2027.ts`. Load it from **File → New from LHRE EV templat
 
 ## Things the seeded model already shows
 
-- **Endurance:** about 13.2 kW from the accumulator, which uses roughly 94% of usable energy over the default 27.5-minute profile. That is very little margin, so check the 12 kW average assumption against data logs.
-- **Acceleration (short peak):** about 79 kW at 464 V terminal voltage and 171 A, which is 57 A per cell (above the 45 A continuous placeholder, under the 60 A pulse). The 25 mm² motor phase cables run at 99% of continuous ampacity.
+- **Endurance:** about 13.2 kW from the accumulator. Over the default 34.6-minute profile (5 min GLV, precharge, 2 min ready-to-drive, 27.5 min endurance) it uses 94% of usable energy. With the pack draining as it runs, charge falls from 90% to about 3% and the terminal voltage reaches **369 V, just under the 370 V cutoff (132 × 2.8 V), at the very end**. The GLV pack goes from 90% to 59%. Treat this as a red flag on the 12 kW average and the 90% starting charge, and check both against data logs.
+- **Acceleration (short peak):** about 79 kW at 464 V terminal voltage and 171 A, which is 57 A per cell (above the 45 A continuous placeholder, 95% of the 60 A pulse). The 25 mm² motor phase cables (silicone, unbundled) run at 92% of continuous ampacity, and the TS fuse at 171 A is above 75% of its 200 A rating.
 - **"Empty" SoC:** about 20 V on the GLV bus and a 354 V accumulator, which triggers brown-out and sag checks. This is a useful worst case.
 
 ## Vehicle outline

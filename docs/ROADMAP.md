@@ -6,7 +6,8 @@
 - [x] Budget + wire-drop solver with 15 design checks and unit tests
 - [x] Schematic canvas: drag and drop, connect, animated current flow, domain colours, zoom level-of-detail, auto-arrange
 - [x] Car top and side views with the FSAE outline (aero toggle) and auto wire lengths from placement
-- [x] Operating modes matrix, short-peak modes, duty profile and energy integration
+- [x] Operating modes matrix, short-peak modes, duty-profile simulation with SoC drain-down
+- [x] Thermal ampacity model (one model for AWG + metric), project-wide LV return path, file validation and migration, CI
 - [x] Sankey power flow with loss breakdown
 - [x] Reports: power budget, wire table, fuses and channels, BOM, all checks; CSV export and print to PDF
 - [x] Harness JSON import with heuristic field mapping, component matching and wire creation

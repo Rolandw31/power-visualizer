@@ -1,20 +1,67 @@
 import { Plus, Trash2 } from 'lucide-react';
-import { useMemo } from 'react';
-import { uid } from '../model/library';
-import type { Component, LoadLevel } from '../model/types';
-import { analyzeProfile } from '../solver/energy';
+import { useDeferredValue, useMemo } from 'react';
+import { iconFor, uid } from '../model/library';
+import type { Component, LoadLevel, Mode } from '../model/types';
+import { analyzeProfile, type SourceEnergy } from '../solver/energy';
 import { isClosed, levelOf } from '../solver/solve';
 import { solveCached, useProject } from '../store/useProject';
-import { Bar, Button, cx, NumberField } from '../ui/controls';
-import { fmtDuration, fmtW, fmtWh } from '../ui/format';
+import { Bar, Button, NumberField } from '../ui/controls';
+import { cx } from '../ui/cx';
+import { fmtDuration, fmtV, fmtW, fmtWh } from '../ui/format';
 import { Icon } from '../ui/Icon';
-import { iconFor } from '../model/library';
+
+function fmtClock(s: number) {
+  const m = Math.floor(s / 60);
+  return `${m}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+}
+
+/** Terminal voltage (line) and state of charge (area) over the profile, with mode bands underneath. */
+function TraceChart({ s, modes, duration }: { s: SourceEnergy; modes: Mode[]; duration: number }) {
+  const W = 300;
+  const H = 72;
+  if (s.trace.length < 2 || duration <= 0) return null;
+  const vs = s.trace.map((p) => p.vterm);
+  const vMin = Math.min(...vs);
+  const vMax = Math.max(...vs);
+  const span = Math.max(1e-6, vMax - vMin);
+  const x = (t: number) => (t / duration) * W;
+  const yV = (v: number) => 6 + (1 - (v - vMin) / span) * (H - 12);
+  const yS = (soc: number) => H - soc * H;
+  const vLine = s.trace.map((p, i) => `${i ? 'L' : 'M'}${x(p.t).toFixed(1)},${yV(p.vterm).toFixed(1)}`).join(' ');
+  const socArea = `M0,${H} ` + s.trace.map((p) => `L${x(p.t).toFixed(1)},${yS(p.soc).toFixed(1)}`).join(' ') + ` L${W},${H} Z`;
+  const bands: { from: number; to: number; color: string }[] = [];
+  for (const p of s.trace) {
+    const last = bands[bands.length - 1];
+    const color = modes.find((m) => m.id === p.modeId)?.color ?? '#888';
+    if (last && last.color === color) last.to = p.t;
+    else bands.push({ from: p.t, to: p.t, color });
+  }
+  return (
+    <div>
+      <svg viewBox={`0 0 ${W} ${H + 6}`} className="w-full" preserveAspectRatio="none" style={{ height: 84 }}>
+        <path d={socArea} fill="var(--color-accent)" opacity={0.12} />
+        <path d={vLine} fill="none" stroke="var(--color-accent)" strokeWidth={1.6} vectorEffect="non-scaling-stroke" />
+        {bands.map((b, i) => (
+          <rect key={i} x={x(b.from)} y={H + 2} width={Math.max(1, x(b.to) - x(b.from))} height={4} fill={b.color} />
+        ))}
+      </svg>
+      <div className="tabular flex justify-between font-mono text-[10.5px] text-faint">
+        <span>
+          {fmtV(vMax)} → {fmtV(s.trace[s.trace.length - 1].vterm)}
+        </span>
+        <span>voltage (line) · charge (shaded)</span>
+      </div>
+    </div>
+  );
+}
 
 export function ModesView() {
   const project = useProject((s) => s.project);
   const mutate = useProject((s) => s.mutate);
   const select = useProject((s) => s.select);
-  const energy = useMemo(() => analyzeProfile(project, Object.fromEntries(project.modes.map((m) => [m.id, solveCached(project, m.id)]))), [project]);
+  // The profile simulation runs a few hundred solves; defer it so matrix edits stay snappy.
+  const deferred = useDeferredValue(project);
+  const energy = useMemo(() => analyzeProfile(deferred, Object.fromEntries(deferred.modes.map((m) => [m.id, solveCached(deferred, m.id)]))), [deferred]);
 
   const rows = project.components.filter((c) => c.kind === 'load' || c.kind === 'motor' || c.kind === 'protection');
   const groups = new Map<string, Component[]>();
@@ -53,7 +100,7 @@ export function ModesView() {
       <div className="mx-auto flex max-w-[1500px] flex-col gap-5 p-5">
         {/* -------- energy -------- */}
         <div className="grid gap-4 lg:grid-cols-[1fr_380px]">
-          <Card title="Energy over duty profile" sub={`Total ${fmtDuration(energy.durationS)}`}>
+          <Card title="Energy over duty profile" sub={`Total ${fmtDuration(energy.durationS)} · packs drain as the profile runs (${energy.steps} steps)`}>
             <div className="grid gap-3 md:grid-cols-2">
               {energy.sources.map((s) => (
                 <div key={s.id} className="rounded-xl border border-line bg-panel-2 p-4">
@@ -64,9 +111,12 @@ export function ModesView() {
                   <div className="my-3">
                     <Bar value={s.energyWh} max={s.usableWh} warnAt={0.85} />
                   </div>
-                  <div className="tabular grid grid-cols-2 gap-y-2 font-mono text-[12px]">
+                  <TraceChart s={s} modes={project.modes} duration={energy.durationS} />
+                  <div className="tabular mt-3 grid grid-cols-2 gap-y-2 font-mono text-[12px]">
                     <Kv k="Energy used" v={fmtWh(s.energyWh)} />
                     <Kv k="Usable" v={fmtWh(s.usableWh)} />
+                    <Kv k="Charge" v={`${Math.round(s.startSoc * 100)}% → ${Math.round(s.endSoc * 100)}%`} />
+                    <Kv k="Lowest voltage" v={fmtV(s.minVterm)} />
                     <Kv k="Average power" v={fmtW(s.avgPowerW)} />
                     <Kv k="Peak power" v={fmtW(s.peakPowerW)} />
                     <Kv k="Lasts (at avg)" v={fmtDuration(s.enduranceS)} />
@@ -74,6 +124,29 @@ export function ModesView() {
                   </div>
                 </div>
               ))}
+            </div>
+            <div className="mt-4">
+              <div className="mb-2 text-[11px] font-semibold tracking-wider text-faint uppercase">Problems during the run · first occurrence</div>
+              {energy.issues.length === 0 ? (
+                <div className="text-[12px] text-ok">No errors or warnings at any point in the profile.</div>
+              ) : (
+                <div className="flex flex-col gap-1">
+                  {energy.issues.map((pi, k) => {
+                    const m = project.modes.find((x) => x.id === pi.modeId);
+                    return (
+                      <button
+                        key={k}
+                        onClick={() => pi.issue.targetId && select({ type: pi.issue.targetType === 'wire' ? 'wire' : 'component', id: pi.issue.targetId })}
+                        className="flex items-start gap-2 rounded-lg px-2 py-1 text-left text-[12px] hover:bg-raised"
+                      >
+                        <span className="tabular w-16 shrink-0 font-mono text-muted">{fmtClock(pi.t)}</span>
+                        <span className="h-2 w-2 shrink-0 translate-y-1 rounded-full" style={{ background: m?.color }} title={m?.name} />
+                        <span className={pi.issue.severity === 'error' ? 'text-err' : 'text-warn'}>{pi.issue.message}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           </Card>
 

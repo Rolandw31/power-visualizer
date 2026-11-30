@@ -15,7 +15,8 @@ Node lives at `C:\Program Files\nodejs`, and Rust at `%USERPROFILE%\.cargo\bin`.
 
 - Read `docs/ARCHITECTURE.md` before structural changes and `docs/SOLVER.md` before touching `src/solver`.
 - `src/model` and `src/solver` must not mention FSAE or LHRE. Vehicle content goes in `src/data` and `canvas/CarUnderlay.tsx`.
-- The `Project` JSON is the file format. When you change `model/types.ts`, update `io/file.ts › normalizeProject` so older files still open.
+- The `Project` JSON is the file format. When you change `model/types.ts`, add a migration to `io/validate.ts` (it validates every opened file and the autosave) and a test in `io/validate.test.ts`.
+- Vehicle drawings are selected by `project.underlay.kind`; never add vehicle fields to `ProjectSettings`.
 - Store edits go through `useProject().mutate(fn)` (one undo step). Continuous gestures call `checkpoint()` once, then `mutate(fn, { record: false })`.
 - React Flow is **v13**: `onNodesChange` receives a changeset (`changes.applyTo(nodes)`), and `ViewportPortal` renders above nodes unless given a negative z-index.
 - Use the Tailwind theme tokens in `src/index.css` (`bg-panel`, `text-muted`, `border-line`, …) so light and dark themes both work.

@@ -171,8 +171,11 @@ export interface Wire {
   bundled?: boolean;
   /** null = derive from physical positions. */
   lengthMm: number | null;
-  /** 'wire' = dedicated return conductor (loop length = 2x); 'chassis' = negligible return resistance. */
-  returnPath: ReturnPath;
+  /**
+   * 'wire' = dedicated return conductor (loop length = 2×); 'chassis' = negligible return resistance.
+   * Omitted = project default (high-voltage runs always use a dedicated return).
+   */
+  returnPath?: ReturnPath;
   /** Inline fuse / PDU channel current limit (A). */
   protectionA?: number;
   label?: string;
@@ -208,6 +211,17 @@ export interface Project {
   settings: ProjectSettings;
   /** Imported harness signal definitions (reference only). */
   harness?: HarnessData;
+  /** Outline drawn behind the physical (top/side) views. */
+  underlay: Underlay;
+}
+
+/**
+ * Background outline for the physical views. `kind` selects a drawing registered in
+ * the canvas layer; `options` are drawing-specific toggles (e.g. an aero package).
+ */
+export interface Underlay {
+  kind: string;
+  options: Record<string, boolean>;
 }
 
 export interface ProjectSettings {
@@ -226,9 +240,8 @@ export interface ProjectSettings {
   hvThresholdV: number;
   /** Battery state override for all sources: null = use each source's own SoC. */
   socOverride: number | null;
-  /** Show aero package on the vehicle underlay. */
-  showAero: boolean;
-  vehicle: 'fsae' | 'none';
+  /** Return path for low-voltage wires that don't set their own. */
+  lvReturnPath: ReturnPath;
 }
 
 export interface HarnessSignal {

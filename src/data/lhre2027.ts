@@ -298,7 +298,6 @@ function wire(from: string, to: string, gauge: string, extra: Partial<Wire> = {}
     parallel: 1,
     insulation: hv ? 'silicone150' : 'xlpe105',
     lengthMm: null,
-    returnPath: 'wire',
     ...bundled,
     ...extra,
   };
@@ -313,7 +312,7 @@ const wires: Wire[] = [
   wire('pcr', 'pcres', 'AWG 16', { lengthMm: 80 }),
   wire('airp', 'hvj', '35 mm²'),
   wire('hvj', 'inv', '35 mm²'),
-  wire('inv', 'mot', '25 mm²', { label: 'Motor phases', returnPath: 'wire' }),
+  wire('inv', 'mot', '25 mm²', { label: 'Motor phases' }),
   // GLV trunk
   wire('glvbat', 'glvfuse', 'AWG 12', { lengthMm: 120 }),
   wire('glvfuse', 'glvms', 'AWG 12'),
@@ -370,9 +369,9 @@ export function createLhreProject(): Project {
       slackMm: 150,
       hvThresholdV: 60,
       socOverride: null,
-      showAero: true,
-      vehicle: 'fsae',
+      lvReturnPath: 'wire',
     },
+    underlay: { kind: 'fsae-car', options: { aero: true } },
   };
   const pos = autoLayout(p);
   for (const c of p.components) c.schematic = pos[c.id] ?? c.schematic;
@@ -401,8 +400,8 @@ export function createBlankProject(): Project {
       slackMm: 150,
       hvThresholdV: 60,
       socOverride: null,
-      showAero: true,
-      vehicle: 'none',
+      lvReturnPath: 'wire',
     },
+    underlay: { kind: 'none', options: {} },
   };
 }

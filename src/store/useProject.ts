@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { createLhreProject } from '../data/lhre2027';
+import { validateProject } from '../io/validate';
 import { defaultWire, instantiate, PALETTE, uid } from '../model/library';
 import type { Component, Project, Vec2, Vec3, Wire } from '../model/types';
 import { solve, type SolveResult } from '../solver/solve';
@@ -59,8 +60,9 @@ function loadInitial(): Project {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
-      const p = JSON.parse(raw) as Project;
-      if (p?.version === 1 && Array.isArray(p.components)) return p;
+      const { project, warnings } = validateProject(JSON.parse(raw));
+      if (warnings.length) console.warn(`Autosaved project repaired on load:\n${warnings.join('\n')}`);
+      return project;
     }
   } catch {
     /* ignore */
@@ -166,7 +168,7 @@ export const useProject = create<State>((set, get) => ({
       return null;
     }
     const r = solve(p);
-    const w = defaultWire(from, to, r.nodes[from]?.nominalV ?? 24);
+    const w = defaultWire(from, to, r.nodes[from]?.nominalV ?? 24, p.settings.hvThresholdV);
     if (p.wires.some((x) => x.to === to && x.kind === 'power'))
       get().toast(`"${target?.name}" now has two feeds — only the first is solved.`, 'error');
     get().mutate((d) => void d.wires.push(w));

@@ -2,13 +2,13 @@ import { BaseEdge, EdgeLabelRenderer, getSmoothStepPath, useInternalNode, type E
 import { memo, useState } from 'react';
 import { domainColor } from '../model/domains';
 import { solveCached, useProject } from '../store/useProject';
-import { cx } from '../ui/controls';
+import { cx } from '../ui/cx';
 import { fmtA, fmtW } from '../ui/format';
 
 export type WireEdgeT = Edge<{ view: 'schematic' | 'top' | 'side' }, 'wire'>;
 
 /** Stroke width grows with log(current) so 50 mA and 170 A wires are both readable. */
-export function widthFor(i: number) {
+function widthFor(i: number) {
   return Math.min(9, 1.5 + 1.7 * Math.log10(1 + Math.abs(i) * 4));
 }
 
@@ -135,4 +135,3 @@ export const WireEdge = memo(function WireEdge(props: EdgeProps<WireEdgeT>) {
   );
 });
 
-export const edgeTypes = { wire: WireEdge };

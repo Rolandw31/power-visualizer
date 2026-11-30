@@ -1,43 +1,31 @@
-import { createBlankProject } from '../data/lhre2027';
 import type { Project } from '../model/types';
+import { validateProject } from './validate';
+
+export { normalizeProject, validateProject } from './validate';
 
 export const isTauri = () => typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 
 const PROJECT_FILTER = { name: 'Power Visualizer project', extensions: ['json'] };
 
 function slug(s: string) {
-  return s.replace(/[^\w\-]+/g, '_').replace(/_+/g, '_').replace(/^_|_$/g, '') || 'project';
+  return s.replace(/[^\w-]+/g, '_').replace(/_+/g, '_').replace(/^_|_$/g, '') || 'project';
 }
 
-/** Fill any settings/fields missing from older or hand-edited files. */
-export function normalizeProject(raw: unknown): Project {
-  const p = raw as Project;
-  if (!p || typeof p !== 'object' || !Array.isArray(p.components) || !Array.isArray(p.wires)) {
-    throw new Error('Not a Power Visualizer project file.');
+export interface Opened {
+  project: Project;
+  path: string | null;
+  /** Repairs made while loading (see io/validate.ts). */
+  warnings: string[];
+}
+
+function parse(text: string, path: string | null): Opened {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    throw new Error('That file is not valid JSON.');
   }
-  const blank = createBlankProject();
-  const out: Project = {
-    ...blank,
-    ...p,
-    version: 1,
-    settings: { ...blank.settings, ...(p.settings ?? {}) },
-    modes: p.modes?.length ? p.modes : blank.modes,
-    profile: p.profile ?? [],
-  };
-  if (!out.modes.some((m) => m.id === out.activeModeId)) out.activeModeId = out.modes[0].id;
-  for (const c of out.components) {
-    c.modes ??= {};
-    c.schematic ??= { x: 0, y: 0 };
-    c.physical ??= { x: 0, y: 0, z: 0 };
-  }
-  for (const w of out.wires) {
-    w.kind ??= 'power';
-    w.parallel ??= 1;
-    w.insulation ??= 'xlpe105';
-    w.returnPath ??= 'wire';
-    if (w.lengthMm === undefined) w.lengthMm = null;
-  }
-  return out;
+  return { ...validateProject(raw), path };
 }
 
 // ---------- File System Access API (Edge/Chrome, incl. the installed app) ----------
@@ -68,14 +56,11 @@ export function isAbort(e: unknown) {
 export async function saveProject(p: Project, path: string | null, saveAs = false): Promise<string | null> {
   const json = JSON.stringify(p, null, 2);
   if (!isTauri() && fsw().showSaveFilePicker) {
-    try {
-      if (!currentHandle || saveAs || path !== currentHandle.name)
-        currentHandle = await fsw().showSaveFilePicker!({ suggestedName: `${slug(p.name)}.pvproj.json`, types: JSON_TYPES });
-      await writeHandle(currentHandle, json);
-      return currentHandle.name;
-    } catch (e) {
-      throw e;
-    }
+    // A cancelled picker throws AbortError, which callers treat as "nothing happened".
+    if (!currentHandle || saveAs || path !== currentHandle.name)
+      currentHandle = await fsw().showSaveFilePicker!({ suggestedName: `${slug(p.name)}.pvproj.json`, types: JSON_TYPES });
+    await writeHandle(currentHandle, json);
+    return currentHandle.name;
   }
   if (isTauri()) {
     const { save } = await import('@tauri-apps/plugin-dialog');
@@ -92,20 +77,20 @@ export async function saveProject(p: Project, path: string | null, saveAs = fals
   return null;
 }
 
-export async function openProject(): Promise<{ project: Project; path: string | null } | null> {
+export async function openProject(): Promise<Opened | null> {
   if (isTauri()) {
     const { open } = await import('@tauri-apps/plugin-dialog');
     const { readTextFile } = await import('@tauri-apps/plugin-fs');
     const path = await open({ multiple: false, filters: [PROJECT_FILTER] });
     if (!path || Array.isArray(path)) return null;
-    return { project: normalizeProject(JSON.parse(await readTextFile(path))), path };
+    return parse(await readTextFile(path), path);
   }
   if (fsw().showOpenFilePicker) {
     try {
       const [h] = await fsw().showOpenFilePicker!({ types: JSON_TYPES, multiple: false });
-      const project = normalizeProject(JSON.parse(await (await h.getFile()).text()));
+      const opened = parse(await (await h.getFile()).text(), h.name);
       currentHandle = h;
-      return { project, path: h.name };
+      return opened;
     } catch (e) {
       if (isAbort(e)) return null;
       throw e;
@@ -113,7 +98,7 @@ export async function openProject(): Promise<{ project: Project; path: string | 
   }
   const files = await pickBrowserFiles('.json', false);
   if (!files.length) return null;
-  return { project: normalizeProject(JSON.parse(files[0].text)), path: null };
+  return parse(files[0].text, null);
 }
 
 export async function pickJsonFiles(): Promise<{ name: string; text: string }[]> {

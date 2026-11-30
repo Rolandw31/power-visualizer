@@ -26,9 +26,10 @@ import {
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { createBlankProject, createLhreProject } from '../data/lhre2027';
-import { exportCanvasPng, isAbort, openProject, saveProject } from '../io/file';
+import { doOpen, doSave } from '../io/actions';
+import { exportCanvasPng } from '../io/file';
 import { useProject, type View } from '../store/useProject';
-import { cx } from '../ui/controls';
+import { cx } from '../ui/cx';
 
 const VIEWS: { id: View; label: string; icon: LucideIcon; title: string }[] = [
   { id: 'schematic', label: 'Schematic', icon: Network, title: 'Power-tree schematic (1)' },
@@ -213,13 +214,7 @@ function FileMenu() {
       icon: FolderOpen,
       kbd: 'Ctrl+O',
       sep: true,
-      fn: async () => {
-        const r = await openProject();
-        if (r) {
-          s.loadProject(r.project, r.path);
-          s.toast(`Opened ${r.project.name}`, 'success');
-        }
-      },
+      fn: doOpen,
     },
     { label: 'Save', icon: Save, kbd: 'Ctrl+S', fn: () => doSave(false) },
     { label: 'Save as…', icon: Save, kbd: 'Ctrl+Shift+S', fn: () => doSave(true) },
@@ -259,13 +254,3 @@ function FileMenu() {
   );
 }
 
-export async function doSave(saveAs: boolean) {
-  const s = useProject.getState();
-  try {
-    const path = await saveProject(s.project, s.filePath, saveAs);
-    s.markSaved(path ?? s.filePath);
-    s.toast(path ? `Saved to ${path.split(/[\\/]/).pop()}` : 'Project downloaded', 'success');
-  } catch (e) {
-    if (!isAbort(e)) s.toast(e instanceof Error ? e.message : String(e), 'error');
-  }
-}

@@ -1,10 +1,10 @@
 import { useEffect } from 'react';
 import { FlowCanvas } from './canvas/FlowCanvas';
-import { openProject } from './io/file';
 import { Inspector } from './panels/Inspector';
 import { Palette } from './panels/Palette';
 import { StatusBar, Toasts } from './panels/StatusBar';
-import { doSave, ModeStrip, TopBar } from './panels/TopBar';
+import { doOpen, doSave } from './io/actions';
+import { ModeStrip, TopBar } from './panels/TopBar';
 import { useProject, type View } from './store/useProject';
 import { HarnessView } from './views/HarnessView';
 import { ModesView } from './views/ModesView';
@@ -37,7 +37,7 @@ export default function App() {
       }
       if (mod && k === 'o') {
         e.preventDefault();
-        void openProject().then((r) => r && s.loadProject(r.project, r.path));
+        void doOpen();
         return;
       }
       if (typing) return;

@@ -32,7 +32,7 @@ Fixed-point iteration over two passes, until the largest relative change in any 
 | Load, constant P | `I = P/V` (draws more as voltage sags); drops out if `V < 0.5·minV` (UVLO) |
 | Load, constant I | `I = I_set` |
 | Load, resistance | `I = V/R` |
-| Motor | `P_e = P_mech/η` (motoring) or `P_mech·η` (regen, negative); AC-fed: `I = P_e/(√3·V_LL·0.9)` |
+| Motor | `P_e = P_mech/η` (motoring) or `P_mech·η` (regen, negative); AC-fed: `I = P_e/(√3·V_LL·pf)`, where `pf` is the feeding inverter's power factor |
 | Switching converter | `P_in = P_out/η + P_q`, `I = P_in/V_in` |
 | Linear regulator | `I_in = I_out + P_q/V_in` |
 | Inverter | `P_in = P_out/η + P_q` (motoring), `P_out·η + P_q` (regen) |
@@ -56,11 +56,37 @@ Fixed-point iteration over two passes, until the largest relative change in any 
 | `undervoltage`, `overvoltage`, `brownout` | load terminal voltage vs its min/max | error |
 | `no-convergence` | iteration cap hit (usually a collapsing constant-power supply) | error |
 
-**Ampacity** = table value (single conductor, free air) × insulation factor (PVC 0.8, XLPE 1.0, silicone 1.35) × bundle derate (unless the wire is marked unbundled) × parallel conductors. Copper resistance is `ρ₂₀(1 + 0.00393·(T − 20))/A` at `settings.conductorTempC`.
+### Ampacity
 
-## Energy
+One thermal model covers every gauge (`model/wire.ts › thermalAmpacity`). In steady state, a single insulated conductor in free air sheds its I²R heat through its outer surface:
 
-`solver/energy.ts` solves every mode in the duty profile and integrates `P_source · Δt`, giving Wh used, the margin against usable energy (`nominal Wh × usableFraction`), average and peak power, and how long the source lasts at the average draw. Heat per component and per wire is integrated the same way. SoC is held constant over the profile.
+```
+I² · R'(T_max) = h(D) · π · D · (T_max − T_ambient)
+h(D) = 17 W/m²K · (D / 1.8 mm)^-¼        D ≈ 1.25·d_conductor + 0.5 mm
+```
+
+- `T_max` is the insulation rating (PVC 80 °C, XLPE/TXL 105 °C, silicone/Radox 150 °C), and `T_ambient` is `settings.ambientC`.
+- `h` is calibrated so AWG 18 at 105 °C / 30 °C ambient carries 16 A, the common chassis-wiring figure. The same model then gives AWG 10 ≈ 53 A (table: 55 A) and treats AWG and metric sizes consistently.
+- Run ampacity = single-conductor value × bundle derate (unless the wire is marked unbundled) × parallel conductors.
+- The dropdown shows reference ampacities at 105 °C / 30 °C.
+- This is a design estimate; the cable maker's derating curves win.
+
+Copper resistance for voltage drop is `ρ₂₀(1 + 0.00393·(T − 20))/A` at `settings.conductorTempC`.
+
+### Return path
+
+A wire's return path is `wire` (dedicated return: loop = 2 × length) or `chassis` (return resistance neglected). When a wire doesn't set one, high-voltage runs use `wire`, since they must be isolated from chassis, and low-voltage runs use `settings.lvReturnPath`.
+
+## Energy: duty-profile simulation
+
+`solver/energy.ts` steps through the profile in intervals of at most 10 s (capped at 600 steps for very long profiles). Each interval:
+
+1. Solve the mode at the packs' **current** SoC (`solve(project, mode, { soc })`).
+2. Integrate energy `P_term · Δt`, plus heat per component and wire.
+3. Drain each pack by coulomb counting: `ΔSoC = I·Δt / (capacity_Ah·P)`. Regen raises SoC.
+4. Record the first occurrence of every error or warning, with its time.
+
+Voltage therefore sags through the run, and end-of-event brown-outs or cutoff violations appear when they actually happen. The final state is checked too. Each source reports Wh used against usable energy (`nominal Wh × usableFraction`), start and end SoC, minimum terminal voltage, average and peak power, and a trace for the chart.
 
 ## Known limitations (see ROADMAP)
 

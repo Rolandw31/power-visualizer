@@ -2,10 +2,11 @@ import { Download, Printer } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 import { saveTextFile, toCsv } from '../io/file';
 import type { Component } from '../model/types';
-import { gaugeSpec } from '../model/wire';
+import { effectiveReturnPath, gaugeSpec } from '../model/wire';
 import type { SolveResult } from '../solver/solve';
 import { solveCached, useProject } from '../store/useProject';
-import { Button, cx, Segmented } from '../ui/controls';
+import { Button, Segmented } from '../ui/controls';
+import { cx } from '../ui/cx';
 import { fmtA, fmtLen, fmtW } from '../ui/format';
 
 type Tab = 'budget' | 'wires' | 'protection' | 'bom' | 'checks';
@@ -111,7 +112,7 @@ export function ReportsView() {
         const wireLen = new Map<string, number>();
         const r0 = all[0][1];
         for (const w of project.wires) {
-          const legs = w.returnPath === 'wire' ? 2 : 1;
+          const legs = effectiveReturnPath(w, r0.wires[w.id].nominalV, project.settings) === 'wire' ? 2 : 1;
           const conductors = r0.wires[w.id].ac ? 3 : legs;
           const key = `${gaugeSpec(w.gauge).label}`;
           wireLen.set(key, (wireLen.get(key) ?? 0) + r0.wires[w.id].lengthMm * w.parallel * conductors);

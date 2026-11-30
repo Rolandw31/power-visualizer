@@ -7,7 +7,7 @@ import { iconFor } from '../model/library';
 import type { Component, LoadLevel } from '../model/types';
 import { isClosed, levelOf, sourceSoc, type Issue } from '../solver/solve';
 import { solveCached, useProject } from '../store/useProject';
-import { cx } from '../ui/controls';
+import { cx } from '../ui/cx';
 import { fmtA, fmtV, fmtW } from '../ui/format';
 import { Icon } from '../ui/Icon';
 
@@ -23,7 +23,7 @@ const KIND_LABEL: Record<Component['kind'], string> = {
   motor: 'Motor',
 };
 
-export function subtitle(c: Component): string {
+function subtitle(c: Component): string {
   switch (c.kind) {
     case 'source':
       return `${c.params.series}s${c.params.parallel}p · ${c.params.cell.capacityAh * c.params.parallel} Ah`;
@@ -230,11 +230,11 @@ export const PinNode = memo(function PinNode({ data, selected }: NodeProps<PvNod
           {sev === 'error' && <OctagonAlert size={11} className="text-err" />}
         </div>
         <div className="tabular font-mono text-[10px] leading-tight text-muted">
-          {live ? `${fmtW(p)} · ${fmtA(n.iin)}` : 'unpowered'} · {c.physical.x},{c.physical.y},{c.physical.z} mm
+          {live ? `${fmtW(p)} · ${fmtA(n.iin)}` : 'unpowered'}
+          {selected && ` · ${c.physical.x}, ${c.physical.y}, ${c.physical.z} mm`}
         </div>
       </div>
     </div>
   );
 });
 
-export const nodeTypes = { power: PowerNode, pin: PinNode };

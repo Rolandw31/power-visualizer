@@ -4,10 +4,11 @@ import { packCapacityAh, packEnergyWh, packNominalV, packResistance, packVoltage
 import { DOMAIN_INFO, classifyDomain, domainColor } from '../model/domains';
 import { iconFor } from '../model/library';
 import type { Component, LoadLevel, Wire } from '../model/types';
-import { GAUGES, INSULATION, autoLength, gaugeSpec } from '../model/wire';
+import { GAUGES, INSULATION, autoLength, effectiveReturnPath, gaugeSpec } from '../model/wire';
 import { isClosed, levelOf, type Issue, type SolveResult } from '../solver/solve';
 import { solveCached, useProject } from '../store/useProject';
-import { Bar, Button, NumberField, Row, Section, Select, Stat, TextField, Toggle, cx } from '../ui/controls';
+import { Bar, Button, NumberField, Row, Section, Select, Stat, TextField, Toggle } from '../ui/controls';
+import { cx } from '../ui/cx';
 import { fmtA, fmtDuration, fmtLen, fmtOhm, fmtV, fmtW, pct } from '../ui/format';
 import { Icon } from '../ui/Icon';
 
@@ -147,6 +148,19 @@ function SystemOverview({ r }: { r: SolveResult }) {
       <Section title="Analysis settings" defaultOpen={false}>
         <Row label="Max drop" hint="Voltage-drop warning threshold">
           <NumberField value={s.maxDropPct} unit="%" step={0.5} min={0} onChange={(v) => v != null && set((x) => void (x.maxDropPct = v))} />
+        </Row>
+        <Row label="LV return path" hint="Default for low-voltage wires that don't set their own (HV always uses a return wire)">
+          <Select
+            value={s.lvReturnPath}
+            options={[
+              { value: 'wire', label: 'Dedicated return wire' },
+              { value: 'chassis', label: 'Chassis ground' },
+            ]}
+            onChange={(v) => set((x) => void (x.lvReturnPath = v))}
+          />
+        </Row>
+        <Row label="Ambient" hint="Air temperature around the harness — sets wire ampacity">
+          <NumberField value={s.ambientC} unit="°C" onChange={(v) => v != null && set((x) => void (x.ambientC = v))} />
         </Row>
         <Row label="Bundle derate" hint="Ampacity multiplier for bundled wires">
           <NumberField value={s.bundleDerate} step={0.05} min={0.1} max={1} onChange={(v) => v != null && set((x) => void (x.bundleDerate = v))} />
@@ -609,7 +623,7 @@ function WireInspector({ w, r }: { w: Wire; r: SolveResult }) {
                 <Stat label="Current" value={fmtA(wr.current)} color={color} sub={wr.ac ? 'RMS per phase' : undefined} />
                 <Stat label="Voltage drop" value={fmtV(wr.drop)} sub={wr.ac ? 'line-line estimate' : `${wr.dropPct.toFixed(2)}% of supply`} />
                 <Stat label="Copper loss" value={fmtW(wr.loss)} />
-                <Stat label="Loop resistance" value={fmtOhm(wr.resistance)} sub={w.returnPath === 'wire' && !wr.ac ? 'out + return' : 'per conductor'} />
+                <Stat label="Loop resistance" value={fmtOhm(wr.resistance)} sub={effectiveReturnPath(w, wr.nominalV, project.settings) === 'wire' && !wr.ac ? 'out + return' : 'per conductor'} />
               </div>
               <div className="mt-3">
                 <div className="mb-1 flex justify-between text-[12px]">
@@ -679,14 +693,15 @@ function WireInspector({ w, r }: { w: Wire; r: SolveResult }) {
         <Row label="Bundled" hint={`Bundled wires are derated ×${project.settings.bundleDerate}`}>
           <Toggle checked={w.bundled !== false} onChange={(v) => W((d) => void (d.bundled = v))} label={w.bundled !== false ? 'In a bundle' : 'Free air / single'} />
         </Row>
-        <Row label="Return path">
+        <Row label="Return path" hint="High-voltage runs default to a dedicated return; low-voltage runs follow the project setting">
           <Select
-            value={w.returnPath}
+            value={w.returnPath ?? 'default'}
             options={[
+              { value: 'default', label: `Project default (${effectiveReturnPath({ ...w, returnPath: undefined }, wr.nominalV, project.settings) === 'wire' ? 'return wire' : 'chassis'})` },
               { value: 'wire', label: 'Dedicated return wire' },
               { value: 'chassis', label: 'Chassis / negligible' },
             ]}
-            onChange={(v) => W((d) => void (d.returnPath = v))}
+            onChange={(v) => W((d) => void (d.returnPath = v === 'default' ? undefined : v))}
           />
         </Row>
       </Section>

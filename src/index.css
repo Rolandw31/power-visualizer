@@ -150,8 +150,14 @@ body {
   border-radius: 10px;
   overflow: hidden;
 }
+/* Kept visible per React Flow's request for non-Pro users; styled to sit quietly in the theme. */
 .react-flow__attribution {
-  display: none;
+  background: transparent;
+  font-size: 9px;
+  opacity: 0.55;
+}
+.react-flow__attribution a {
+  color: var(--faint);
 }
 
 /* ---------- current flow animation ---------- */

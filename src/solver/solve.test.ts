@@ -15,8 +15,7 @@ const settings: Project['settings'] = {
   slackMm: 0,
   hvThresholdV: 60,
   socOverride: null,
-  showAero: false,
-  vehicle: 'none',
+  lvReturnPath: 'wire',
 };
 
 const at = { x: 0, y: 0, z: 0 };
@@ -55,6 +54,7 @@ function project(components: Component[], wires: Wire[]): Project {
     activeModeId: 'm',
     profile: [{ modeId: 'm', durationS: 3600 }],
     settings,
+    underlay: { kind: 'none', options: {} },
   };
 }
 

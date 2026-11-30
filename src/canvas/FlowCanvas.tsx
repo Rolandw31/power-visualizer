@@ -12,16 +12,18 @@ import {
 } from '@xyflow/react';
 import { MousePointerClick, Wand2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
-import { DOMAIN_INFO, domainColor, type DomainClass } from '../model/domains';
+import { classifyDomain, DOMAIN_INFO, domainColor, type DomainClass } from '../model/domains';
 import { autoLayout, NODE_H, NODE_W } from '../model/layout';
 import { solveCached, useProject } from '../store/useProject';
 import { Toggle } from '../ui/controls';
-import { CarUnderlay, fromFlow, MM_TO_PX, toFlow } from './CarUnderlay';
+import { CarUnderlay } from './CarUnderlay';
+import { fromFlow, MM_TO_PX, toFlow } from './geometry';
+import type { PvNode } from './nodes';
+import { edgeTypes, nodeTypes } from './registry';
+import type { WireEdgeT } from './WireEdge';
 
 /** Flow-space bounds (mm, screen orientation) that frame the whole car outline. */
 const CAR_BOUNDS = { top: [-720, -820, 2700, 820], side: [-720, -1250, 2700, 40] } as const;
-import { nodeTypes, type PvNode } from './nodes';
-import { edgeTypes, type WireEdgeT } from './WireEdge';
 
 export type CanvasView = 'schematic' | 'top' | 'side';
 export const DND_MIME = 'application/x-power-visualizer-item';
@@ -169,14 +171,13 @@ function Canvas({ view }: { view: CanvasView }) {
         const b = CAR_BOUNDS[view as 'top' | 'side'];
         inst.fitBounds({ x: b[0] * MM_TO_PX, y: b[1] * MM_TO_PX, width: (b[2] - b[0]) * MM_TO_PX, height: (b[3] - b[1]) * MM_TO_PX }, { padding: 0.04 });
       }}
-      proOptions={{ hideAttribution: true }}
       connectionRadius={28}
       elevateEdgesOnSelect
     >
       {schematic ? (
         <Background variant={BackgroundVariant.Dots} gap={24} size={1.2} color="var(--grid)" />
       ) : (
-        <CarUnderlay view={view as 'top' | 'side'} aero={project.settings.showAero} />
+        <CarUnderlay view={view as 'top' | 'side'} kind={project.underlay.kind} options={project.underlay.options} />
       )}
       <Controls position="bottom-left" showInteractive={false} />
       {schematic && (
@@ -234,10 +235,8 @@ function Legend() {
   const r = solveCached(project);
   const present = new Set<DomainClass>();
   for (const w of Object.values(r.wires)) {
-    const v = w.nominalV;
-    if (v <= 0) continue;
-    const c: DomainClass = w.ac ? 'ac' : v > project.settings.hvThresholdV ? 'hv' : v > 36 ? 'lv48' : v > 15 ? 'lv24' : v > 7 ? 'lv12' : v > 4 ? 'lv5' : 'lv3';
-    present.add(c);
+    if (w.nominalV <= 0) continue;
+    present.add(classifyDomain(w.nominalV, w.ac, project.settings.hvThresholdV));
   }
   if (!present.size) return null;
   return (
@@ -263,7 +262,9 @@ function CarViewOptions() {
   const setUi = useProject((s) => s.setUi);
   return (
     <div className="flex flex-col gap-2 rounded-xl border border-line bg-panel/90 p-3 backdrop-blur">
-      <Toggle checked={project.settings.showAero} onChange={(v) => mutate((d) => void (d.settings.showAero = v))} label="Aero package" />
+      {project.underlay.kind === 'fsae-car' && (
+        <Toggle checked={project.underlay.options.aero ?? true} onChange={(v) => mutate((d) => void (d.underlay.options.aero = v))} label="Aero package" />
+      )}
       <Toggle checked={showLabels} onChange={(v) => setUi({ showLabels: v })} label="Always show labels" />
       <div className="max-w-[190px] text-[11px] leading-snug text-faint">
         Drag markers to their real location — wire lengths update from the routed distance (×{project.settings.routingFactor} + {project.settings.slackMm} mm).
