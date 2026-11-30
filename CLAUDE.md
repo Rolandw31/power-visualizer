@@ -19,6 +19,8 @@ Node lives at `C:\Program Files\nodejs`, and Rust at `%USERPROFILE%\.cargo\bin`.
 - Vehicle drawings are selected by `project.underlay.kind`; never add vehicle fields to `ProjectSettings`.
 - Store edits go through `useProject().mutate(fn)` (Immer; one undo step). Continuous gestures call `checkpoint()` once, then `mutate(fn, { record: false })`. Never mutate `project` outside `mutate`, since Immer freezes it.
 - The viewed mode and battery state are **view state** (`useProject().modeId`, `socOverride`), not part of `Project`. `solve(project, modeId, opts)` takes them explicitly.
+- Inline connectors (`project.connectors`, `wire.via`) are **not** graph nodes: many separate circuits pass through one. A `distribution` component with style `connector` is a junction (one net).
+- Selection can be a component, wire, connector or `multi`. Read it with `selectionSets()`, build it with `selectionOf()`, and turn an issue into one with `issueSelection()`. Use `focus(sel)` when the canvas should pan to it.
 - Per-item UI (canvas nodes, edges) subscribes with `useComponent` / `useNodeResult` / `useWire` / `useWireResult` / `useSeverity`, never the whole `project`.
 - React Flow is **v13**: `onNodesChange` receives a changeset (`changes.applyTo(nodes)`), and `ViewportPortal` renders above nodes unless given a negative z-index.
 - Use the Tailwind theme tokens in `src/index.css` (`bg-panel`, `text-muted`, `border-line`, …) so light and dark themes both work.

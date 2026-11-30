@@ -9,6 +9,7 @@
 - [x] Operating modes matrix, short-peak modes, duty-profile simulation with SoC drain-down
 - [x] Thermal ampacity model (one model for AWG + metric), project-wide LV return path, file validation and migration, CI
 - [x] Performance and state: Immer structural sharing, per-item selectors, mode and battery state as view state, per-view viewports, lazy-loaded views
+- [x] Harness editing: right-click a wire to insert a fuse or splice or route it through an inline connector; connectors with pins, per-contact ratings and contact resistance; multi-select and multi-edit; pan to the selection; readable, decluttered car-view labels and right-angle wire runs
 - [x] Sankey power flow with loss breakdown
 - [x] Reports: power budget, wire table, fuses and channels, BOM, all checks; CSV export and print to PDF
 - [x] Harness JSON import with heuristic field mapping, component matching and wire creation
@@ -19,7 +20,7 @@
 
 - [ ] **Harness JSONs:** import LHRE's two real files and tune the importer to their schema (connector and pin aware; create wires for power nets automatically)
 - [ ] **Datasheet pass** on everything in [LHRE_CAR.md](LHRE_CAR.md)
-- [ ] **Connector modelling:** pins with per-pin current rating and contact resistance, and many wires through one connector
+- [ ] **Connectors, next steps:** track return-conductor pins, place connectors physically (and split auto lengths at them), import connector and pin data from the harness JSONs
 - [ ] **Ground / return network** as its own graph (chassis bonds, star points, ground offset at each load)
 - [ ] **Parallel feeds and meshes:** a modified nodal analysis solver (Newton–Raphson for constant-power loads), so redundant supplies, diode-OR and bus ties work
 - [ ] **Transients:** precharge RC curve, inrush, fuse I²t versus time-current curves, and duty-cycle-weighted wire heating

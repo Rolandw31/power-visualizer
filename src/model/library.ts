@@ -1,4 +1,4 @@
-import type { Component, ComponentKind, LoadCategory, Vec2, Vec3, Wire } from './types';
+import type { Component, ComponentKind, Connector, LoadCategory, Project, Vec2, Vec3, Wire } from './types';
 
 let counter = 0;
 export function uid(prefix = 'id'): string {
@@ -114,10 +114,10 @@ export const PALETTE: PaletteItem[] = [
   {
     id: 'connector',
     group: 'Distribution',
-    label: 'Connector',
+    label: 'Junction connector',
     kind: 'distribution',
     icon: 'plug',
-    hint: 'Inline connector (adds contact resistance)',
+    hint: 'A connector where one feed branches (one electrical net). For a connector that many separate circuits pass through, use the Connectors section of a wire.',
     make: () => ({ kind: 'distribution', name: 'Connector', params: { style: 'connector', contactResistanceMilliohm: 3, quiescentW: 0, ratingA: 13 } }),
   },
   {
@@ -242,4 +242,60 @@ export function defaultWire(from: string, to: string, fromNominalV: number, hvTh
     insulation: hv ? 'silicone150' : 'xlpe105',
     lengthMm: null,
   };
+}
+
+// ---------- inline connectors ----------
+
+export interface ConnectorPreset {
+  id: string;
+  label: string;
+  pinCount: number;
+  pinRatingA: number;
+  contactMilliohm: number;
+}
+
+/** Starting points only: typical per-contact values. Check the datasheet for your contact size and wire gauge. */
+export const CONNECTOR_PRESETS: ConnectorPreset[] = [
+  { id: 'dt', label: 'Deutsch DT · size 16', pinCount: 12, pinRatingA: 13, contactMilliohm: 5 },
+  { id: 'dtm', label: 'Deutsch DTM · size 20', pinCount: 12, pinRatingA: 7.5, contactMilliohm: 8 },
+  { id: 'dtp', label: 'Deutsch DTP · size 12', pinCount: 4, pinRatingA: 25, contactMilliohm: 3 },
+  { id: 'microfit', label: 'Molex Micro-Fit 3.0', pinCount: 12, pinRatingA: 5, contactMilliohm: 10 },
+  { id: 'hv', label: 'High-voltage power, 2-pin', pinCount: 2, pinRatingA: 150, contactMilliohm: 0.3 },
+];
+
+export function newConnector(p: Project, presetId = 'dt'): Connector {
+  const preset = CONNECTOR_PRESETS.find((x) => x.id === presetId) ?? CONNECTOR_PRESETS[0];
+  const names = new Set(p.connectors.map((c) => c.name));
+  let n = p.connectors.length + 1;
+  while (names.has(`J${n}`)) n++;
+  return { id: uid('j'), name: `J${n}`, partNumber: preset.label, pinCount: preset.pinCount, pinRatingA: preset.pinRatingA, contactMilliohm: preset.contactMilliohm };
+}
+
+/** Pins of a connector already used by wires (optionally ignoring one wire). */
+export function usedPins(p: Project, connectorId: string, exceptWire?: string): Set<string> {
+  const used = new Set<string>();
+  for (const w of p.wires) {
+    if (w.id === exceptWire) continue;
+    for (const v of w.via ?? []) if (v.connector === connectorId) for (const pin of v.pins) used.add(pin);
+  }
+  return used;
+}
+
+/** The lowest-numbered free pins, up to `count` (fewer if the connector is full). */
+export function nextFreePins(p: Project, connectorId: string, count: number): string[] {
+  const conn = p.connectors.find((c) => c.id === connectorId);
+  if (!conn) return [];
+  const used = usedPins(p, connectorId);
+  const out: string[] = [];
+  for (let i = 1; i <= conn.pinCount && out.length < count; i++) if (!used.has(String(i))) out.push(String(i));
+  return out;
+}
+
+/** Common blade / cartridge fuse ratings, A. */
+export const STANDARD_FUSES = [1, 2, 3, 5, 7.5, 10, 15, 20, 25, 30, 40, 50, 60, 70, 80, 100, 125, 150, 175, 200, 250, 300, 350, 400, 500];
+
+/** Smallest standard fuse that carries `currentA` continuously at the given derating. */
+export function pickFuseRating(currentA: number, derate = 0.75): number {
+  const need = Math.abs(currentA) / derate;
+  return STANDARD_FUSES.find((r) => r >= need) ?? STANDARD_FUSES[STANDARD_FUSES.length - 1];
 }

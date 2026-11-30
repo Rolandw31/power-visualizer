@@ -5,7 +5,7 @@ import { Palette } from './panels/Palette';
 import { StatusBar, Toasts } from './panels/StatusBar';
 import { doOpen, doSave } from './io/actions';
 import { ModeStrip, TopBar } from './panels/TopBar';
-import { useProject, type View } from './store/useProject';
+import { selectionSets, useProject, type View } from './store/useProject';
 // Secondary views are split into their own chunks and loaded on first use.
 const SankeyView = lazy(() => import('./views/SankeyView').then((m) => ({ default: m.SankeyView })));
 const ModesView = lazy(() => import('./views/ModesView').then((m) => ({ default: m.ModesView })));
@@ -59,10 +59,16 @@ export default function App() {
         }
       } else if (!mod && !e.altKey && /^[1-7]$/.test(e.key)) {
         s.setUi({ view: VIEW_KEYS[Number(e.key) - 1] });
+      } else if (mod && k === 'a' && ['schematic', 'top', 'side'].includes(s.view)) {
+        e.preventDefault();
+        s.selectAll();
       } else if (e.key === 'Escape') {
         s.select(null);
+      } else if (e.key === 'Delete' && s.selection?.type === 'connector') {
+        s.removeConnector(s.selection.id);
       } else if (e.key === 'Delete' && !['schematic', 'top', 'side'].includes(s.view) && s.selection) {
-        s.remove(s.selection.type === 'component' ? { components: [s.selection.id] } : { wires: [s.selection.id] });
+        const sel = selectionSets(s.selection);
+        s.remove({ components: [...sel.components], wires: [...sel.wires] });
       }
     };
     window.addEventListener('keydown', onKey);

@@ -4,7 +4,7 @@ import { iconFor, uid } from '../model/library';
 import type { Component, LoadLevel, Mode } from '../model/types';
 import { analyzeProfile, type SourceEnergy } from '../solver/energy';
 import { isClosed, levelOf } from '../solver/solve';
-import { solveCached, useProject } from '../store/useProject';
+import { issueSelection, solveCached, useProject } from '../store/useProject';
 import { Bar, Button, NumberField } from '../ui/controls';
 import { cx } from '../ui/cx';
 import { fmtDuration, fmtV, fmtW, fmtWh } from '../ui/format';
@@ -139,7 +139,7 @@ export function ModesView() {
                     return (
                       <button
                         key={k}
-                        onClick={() => pi.issue.targetId && select({ type: pi.issue.targetType === 'wire' ? 'wire' : 'component', id: pi.issue.targetId })}
+                        onClick={() => select(issueSelection(pi.issue))}
                         className="flex items-start gap-2 rounded-lg px-2 py-1 text-left text-[12px] hover:bg-raised"
                       >
                         <span className="tabular w-16 shrink-0 font-mono text-muted">{fmtClock(pi.t)}</span>

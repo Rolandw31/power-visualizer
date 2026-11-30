@@ -6,20 +6,25 @@ import {
   Panel,
   ReactFlow,
   ReactFlowProvider,
+  useNodesInitialized,
   useReactFlow,
+  useViewportStore,
   type Connection,
+  type OnEdgesChange,
   type OnNodesChange,
   type XYPosition,
 } from '@xyflow/react';
-import { MousePointerClick, Wand2 } from 'lucide-react';
-import { useCallback, useLayoutEffect, useMemo, useRef, useState, type DragEvent } from 'react';
+import { Copy, GitBranch, GitFork, MousePointerClick, Plug, Plus, Trash2, Wand2, ZapOff } from 'lucide-react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent } from 'react';
 import { classifyDomain, DOMAIN_INFO, domainColor, type DomainClass } from '../model/domains';
 import { autoLayout, NODE_H, NODE_W } from '../model/layout';
 import type { Component } from '../model/types';
-import { componentById, useProject, useSolution, type CanvasView } from '../store/useProject';
+import { componentById, downstream, selectionOf, selectionSets, useProject, useSolution, type CanvasView } from '../store/useProject';
 import { Toggle } from '../ui/controls';
 import { CarUnderlay } from './CarUnderlay';
+import { ContextMenu, type MenuEntry } from './ContextMenu';
 import { DND_MIME, fromFlow, MM_TO_PX, toFlow } from './geometry';
+import { HiddenLabels, hiddenLabels, labelPriority, labelSize, pinSize } from './labels';
 import type { PvNode } from './nodes';
 import { edgeTypes, nodeTypes } from './registry';
 import type { WireEdgeT } from './WireEdge';
@@ -34,6 +39,21 @@ const PHYSICAL_COMMIT_MS = 60;
  * rebuilt only when its component, its RF-owned state, its selection or the view changes.
  */
 const nodeCache = new WeakMap<Component, { l: Local | undefined; sel: boolean; view: CanvasView; node: PvNode }>();
+const NO_HIDDEN = new Set<string>();
+/** Last `focusNonce` a canvas acted on (module-level so a freshly mounted canvas still honours a pending request). */
+let lastFocus = 0;
+
+/** Apply React Flow's select/deselect changes (click, Ctrl/⌘-click, Shift-drag box) to the store selection. */
+function applySelectChanges(kind: 'components' | 'wires', changes: { id: string; selected: boolean }[]) {
+  if (!changes.length) return;
+  const st = useProject.getState();
+  const sets = selectionSets(st.selection);
+  for (const ch of changes) {
+    if (ch.selected) sets[kind].add(ch.id);
+    else sets[kind].delete(ch.id);
+  }
+  st.select(selectionOf(sets.components, sets.wires));
+}
 
 /** Fields React Flow owns while the user interacts; everything else is derived from the project. */
 interface Local {
@@ -63,14 +83,16 @@ function Canvas({ view }: { view: CanvasView }) {
   const schematic = view === 'schematic';
 
   const [local, setLocal] = useState<Record<string, Local>>({});
+  const [menu, setMenu] = useState<{ x: number; y: number; entries: MenuEntry[] } | null>(null);
+  const closeMenu = useCallback(() => setMenu(null), []);
   const dragging = useRef(false);
   const lastCommit = useRef(0);
 
-  const selectedId = selection?.type === 'component' ? selection.id : null;
+  const selected = useMemo(() => selectionSets(selection), [selection]);
   const nodes: PvNode[] = useMemo(() => {
     return components.map((c) => {
       const l = local[c.id];
-      const sel = selectedId === c.id;
+      const sel = selected.components.has(c.id);
       const hit = nodeCache.get(c);
       if (hit && hit.l === l && hit.sel === sel && hit.view === view) return hit.node;
       const node: PvNode = {
@@ -87,7 +109,7 @@ function Canvas({ view }: { view: CanvasView }) {
       nodeCache.set(c, { l, sel, view, node });
       return node;
     });
-  }, [components, local, selectedId, schematic, view]);
+  }, [components, local, selected, schematic, view]);
   const nodesRef = useRef(nodes);
   useLayoutEffect(() => {
     nodesRef.current = nodes;
@@ -102,12 +124,45 @@ function Canvas({ view }: { view: CanvasView }) {
         sourceHandle: 'out',
         targetHandle: 'in',
         type: 'wire',
-        selected: selection?.type === 'wire' && selection.id === w.id,
+        selected: selected.wires.has(w.id),
         data: { view },
         zIndex: 0,
       })),
-    [wires, selection, view],
+    [wires, selected, view],
   );
+
+  // ----- car view: markers keep a readable screen size; overlapping labels give way -----
+  const zoom = useViewportStore((s) => Math.round(s.transform[2] * 40) / 40);
+  const hidden = useMemo(() => {
+    if (schematic) return NO_HIDDEN;
+    return hiddenLabels(
+      components.map((c) => {
+        const pos = toFlow(view as 'top' | 'side', c.physical);
+        return { id: c.id, x: pos.x, y: pos.y, size: pinSize(c), ...labelSize(c.name), priority: labelPriority(c, r, selected.components.has(c.id)) };
+      }),
+      zoom,
+    );
+  }, [schematic, components, view, r, selected, zoom]);
+
+  // ----- pan to the selection when something asks for it (issue lists, parts list, "Show on canvas") -----
+  const focusNonce = useProject((s) => s.focusNonce);
+  const initialized = useNodesInitialized();
+  useEffect(() => {
+    if (!initialized || focusNonce === lastFocus) return;
+    lastFocus = focusNonce;
+    const { project: p, selection: sel } = useProject.getState();
+    const ids = new Set<string>();
+    const sets = selectionSets(sel);
+    sets.components.forEach((id) => ids.add(id));
+    const ws = sel?.type === 'connector' ? p.wires.filter((w) => w.via?.some((v) => v.connector === sel.id)) : p.wires.filter((w) => sets.wires.has(w.id));
+    for (const w of ws) {
+      ids.add(w.from);
+      ids.add(w.to);
+    }
+    if (!ids.size) return;
+    const current = rf.getViewport().zoom;
+    void rf.fitView({ nodes: [...ids].map((id) => ({ id })), duration: 450, padding: 0.3, minZoom: 0.15, maxZoom: Math.max(current, schematic ? 1 : 0.6) });
+  }, [focusNonce, initialized, rf, schematic]);
 
   /** Write positions into the project (no undo step: the gesture's checkpoint covers it). */
   const commitPositions = useCallback(
@@ -136,6 +191,7 @@ function Canvas({ view }: { view: CanvasView }) {
 
   const onNodesChange: OnNodesChange<PvNode> = useCallback(
     (changes) => {
+      applySelectChanges('components', changes.getByType('select'));
       const before = nodesRef.current;
       const after = changes.applyTo(before);
       const changed = after.filter((n, i) => n !== before[i]);
@@ -160,6 +216,86 @@ function Canvas({ view }: { view: CanvasView }) {
     [checkpoint, commitPositions],
   );
 
+  const onEdgesChange: OnEdgesChange<WireEdgeT> = useCallback((changes) => applySelectChanges('wires', changes.getByType('select')), []);
+
+  // ----- right-click menus -----
+  const insertOnWire = useProject((s) => s.insertOnWire);
+  const routeThrough = useProject((s) => s.routeThrough);
+  const duplicate = useProject((s) => s.duplicate);
+
+  const multiMenu = (x: number, y: number) => {
+    const sel = selectionSets(useProject.getState().selection);
+    const n = sel.components.size + sel.wires.size;
+    setMenu({
+      x,
+      y,
+      entries: [
+        { heading: `${sel.components.size} parts · ${sel.wires.size} wires` },
+        { label: `Delete ${n} items`, icon: <Trash2 size={14} />, danger: true, onSelect: () => remove({ components: [...sel.components], wires: [...sel.wires] }) },
+      ],
+    });
+  };
+
+  const onNodeContextMenu = (e: MouseEvent, id: string) => {
+    e.preventDefault();
+    const st = useProject.getState();
+    if (st.selection?.type === 'multi' && st.selection.components.includes(id)) return multiMenu(e.clientX, e.clientY);
+    select({ type: 'component', id });
+    const c = componentById(st.project, id);
+    const branch = downstream(st.project, id);
+    setMenu({
+      x: e.clientX,
+      y: e.clientY,
+      entries: [
+        { heading: c?.name ?? '' },
+        { label: 'Duplicate', icon: <Copy size={14} />, onSelect: () => duplicate(id) },
+        {
+          label: 'Select branch',
+          hint: 'Select this part and everything it feeds, e.g. to change every wire gauge at once',
+          icon: <GitBranch size={14} />,
+          disabled: branch.size < 2,
+          onSelect: () => {
+            const p = useProject.getState().project;
+            select(selectionOf(branch, p.wires.filter((w) => branch.has(w.from) && branch.has(w.to)).map((w) => w.id)));
+          },
+        },
+        'separator',
+        { label: 'Delete', icon: <Trash2 size={14} />, danger: true, onSelect: () => remove({ components: [id] }) },
+      ],
+    });
+  };
+
+  const onEdgeContextMenu = (e: MouseEvent, id: string) => {
+    e.preventDefault();
+    const st = useProject.getState();
+    if (st.selection?.type === 'multi' && st.selection.wires.includes(id)) return multiMenu(e.clientX, e.clientY);
+    select({ type: 'wire', id });
+    const w = st.project.wires.find((x) => x.id === id);
+    const through = new Set(w?.via?.map((v) => v.connector));
+    const after = (cid: string | null) => cid && select({ type: 'wire', id });
+    setMenu({
+      x: e.clientX,
+      y: e.clientY,
+      entries: [
+        { heading: 'Insert into this wire' },
+        { label: 'Fuse', icon: <ZapOff size={14} />, hint: 'Split the wire with a fuse sized for its worst steady current', onSelect: () => insertOnWire(id, 'fuse') },
+        { label: 'Splice', icon: <GitFork size={14} />, hint: 'Split the wire with a splice you can branch from', onSelect: () => insertOnWire(id, 'splice') },
+        {
+          label: 'Through connector',
+          icon: <Plug size={14} />,
+          items: [
+            ...st.project.connectors
+              .filter((c) => !through.has(c.id))
+              .map((c) => ({ label: `${c.name}${c.partNumber ? ` · ${c.partNumber}` : ''}`, onSelect: () => after(routeThrough(id, c.id)) })),
+            { label: 'New connector', icon: <Plus size={14} />, onSelect: () => after(routeThrough(id, null)) },
+          ],
+        },
+        'separator',
+        { label: 'Delete wire', icon: <Trash2 size={14} />, danger: true, onSelect: () => remove({ wires: [id] }) },
+      ],
+    });
+  };
+
   const onDrop = useCallback(
     (e: DragEvent) => {
       const item = e.dataTransfer.getData(DND_MIME);
@@ -182,6 +318,7 @@ function Canvas({ view }: { view: CanvasView }) {
   );
 
   return (
+    <HiddenLabels.Provider value={hidden}>
     <ReactFlow<PvNode, WireEdgeT>
       className={animate ? '' : 'no-anim'}
       nodes={nodes}
@@ -205,9 +342,16 @@ function Canvas({ view }: { view: CanvasView }) {
         dragging.current = false;
         commitPositions(moved, true);
       }}
-      onNodeClick={(_, n) => select({ type: 'component', id: n.id })}
-      onEdgeClick={(_, e) => select({ type: 'wire', id: e.id })}
+      onEdgesChange={onEdgesChange}
       onPaneClick={() => select(null)}
+      onNodeContextMenu={(e, n) => onNodeContextMenu(e, n.id)}
+      onEdgeContextMenu={(e, ed) => onEdgeContextMenu(e, ed.id)}
+      onSelectionContextMenu={(e) => {
+        e.preventDefault();
+        multiMenu(e.clientX, e.clientY);
+      }}
+      onPaneContextMenu={(e) => e.preventDefault()}
+      onMoveStart={closeMenu}
       onConnect={(c) => c.source && c.target && connect(c.source, c.target)}
       isValidConnection={isValidConnection}
       onDelete={({ nodes: ns, edges: es }) => remove({ components: ns.map((n) => n.id), wires: es.map((e) => e.id) })}
@@ -275,7 +419,7 @@ function Canvas({ view }: { view: CanvasView }) {
       </Panel>
       {!schematic && (
         <Panel position="top-right">
-          <CarViewOptions />
+          <CarViewOptions hiddenCount={hidden.size} />
         </Panel>
       )}
       {components.length === 0 && (
@@ -285,7 +429,9 @@ function Canvas({ view }: { view: CanvasView }) {
           </div>
         </Panel>
       )}
+      {menu && <ContextMenu {...menu} onClose={closeMenu} />}
     </ReactFlow>
+    </HiddenLabels.Provider>
   );
 }
 
@@ -314,7 +460,7 @@ function Legend() {
   );
 }
 
-function CarViewOptions() {
+function CarViewOptions({ hiddenCount }: { hiddenCount: number }) {
   const underlay = useProject((s) => s.project.underlay);
   const routingFactor = useProject((s) => s.project.settings.routingFactor);
   const slackMm = useProject((s) => s.project.settings.slackMm);
@@ -327,6 +473,11 @@ function CarViewOptions() {
         <Toggle checked={underlay.options.aero ?? true} onChange={(v) => mutate((d) => void (d.underlay.options.aero = v))} label="Aero package" />
       )}
       <Toggle checked={showLabels} onChange={(v) => setUi({ showLabels: v })} label="Always show labels" />
+      {showLabels && hiddenCount > 0 && (
+        <div className="max-w-[190px] text-[11px] leading-snug text-muted">
+          {hiddenCount} labels hidden where they would overlap. Zoom in or hover to see them.
+        </div>
+      )}
       <div className="max-w-[190px] text-[11px] leading-snug text-faint">
         Drag markers to their real location — wire lengths update from the routed distance (×{routingFactor} + {slackMm} mm).
       </div>

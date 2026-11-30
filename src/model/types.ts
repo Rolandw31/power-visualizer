@@ -182,6 +182,37 @@ export interface Wire {
   /** Connector/pin or harness reference, e.g. "J3-4". */
   harnessRef?: string;
   color?: string;
+  /** Inline connectors this run passes through, in order from `from` to `to`. */
+  via?: WireVia[];
+}
+
+/**
+ * A wire run passing through a connector. `pins` are the contacts the supply
+ * conductor(s) use; empty = not assigned yet (one contact per parallel conductor
+ * is assumed). With a dedicated return wire, the return is assumed to pass
+ * through the same connector, so contact resistance counts on both legs.
+ */
+export interface WireVia {
+  connector: string;
+  pins: string[];
+}
+
+/**
+ * An inline connector (mating pair, bulkhead) that many separate circuits pass
+ * through. Not a node of the power graph: each circuit keeps its own path and only
+ * picks up the contact resistance and the per-pin current limit.
+ */
+export interface Connector {
+  id: string;
+  name: string;
+  partNumber?: string;
+  /** Number of contact positions. */
+  pinCount: number;
+  /** Continuous current rating of one contact, A. */
+  pinRatingA: number;
+  /** Resistance of one mated contact pair, mΩ. */
+  contactMilliohm: number;
+  notes?: string;
 }
 
 export interface Mode {
@@ -204,6 +235,8 @@ export interface Project {
   description?: string;
   components: Component[];
   wires: Wire[];
+  /** Inline connectors that wires pass through (see Wire.via). */
+  connectors: Connector[];
   modes: Mode[];
   /** Drive/duty cycle for energy analysis (e.g. an endurance event). */
   profile: ProfileStep[];

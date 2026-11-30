@@ -16,13 +16,13 @@
  */
 import { packCapacityAh, packNominalV, packOcv, packResistance, packUsableWh } from '../model/battery';
 import type { Component, LoadLevel, Project, Wire } from '../model/types';
-import { wireAmpacity, wireConductorResistance, wireLengthMm, wireLoopResistance } from '../model/wire';
+import { effectiveReturnPath, wireAmpacity, wireConductorResistance, wireLengthMm, wireLoopResistance } from '../model/wire';
 
 export type Severity = 'error' | 'warning' | 'info';
 
 export interface Issue {
   severity: Severity;
-  targetType: 'component' | 'wire' | 'project';
+  targetType: 'component' | 'wire' | 'connector' | 'project';
   targetId?: string;
   code: string;
   message: string;
@@ -59,7 +59,12 @@ export interface WireResult {
   dropPct: number;
   loss: number;
   lengthMm: number;
+  /** Total resistance of the run including connector contacts, Ω. */
   resistance: number;
+  /** Part of `resistance` that is connector contacts, Ω. */
+  contactResistance: number;
+  /** Part of `loss` dissipated in connector contacts, W. */
+  contactLoss: number;
   ampacity: number;
   utilization: number;
   ac: boolean;
@@ -83,6 +88,26 @@ export interface SourceResult {
   runtimeH: number;
 }
 
+export interface ConnectorPinUse {
+  wire: string;
+  pins: string[];
+  /** Current through each contact of this circuit, A. */
+  perPinA: number;
+  utilization: number;
+}
+
+export interface ConnectorResult {
+  id: string;
+  circuits: ConnectorPinUse[];
+  /** Distinct pins assigned. */
+  pinsUsed: number;
+  maxPinA: number;
+  /** Worst per-contact current / rating. */
+  utilization: number;
+  /** Heat in this connector's contacts, W. */
+  lossW: number;
+}
+
 export interface Totals {
   sourcePowerW: number;
   loadPowerW: number;
@@ -100,6 +125,7 @@ export interface SolveResult {
   nodes: Record<string, NodeResult>;
   wires: Record<string, WireResult>;
   sources: Record<string, SourceResult>;
+  connectors: Record<string, ConnectorResult>;
   issues: Issue[];
   totals: Totals;
   iterations: number;
@@ -148,6 +174,7 @@ export function solve(project: Project, modeId: string, opts?: SolveOptions): So
   const s = project.settings;
   const issues: Issue[] = [];
   const comps = new Map(project.components.map((c) => [c.id, c]));
+  const conns = new Map((project.connectors ?? []).map((c) => [c.id, c]));
 
   // ---------- topology ----------
   const powerWires = project.wires.filter(
@@ -245,6 +272,7 @@ export function solve(project: Project, modeId: string, opts?: SolveOptions): So
   const wLoss = new Map<string, number>();
   const wR = new Map<string, number>();
   const wLen = new Map<string, number>();
+  const wCR = new Map<string, number>();
   const brownout = new Set<string>();
 
   for (const w of feed.values()) {
@@ -253,7 +281,21 @@ export function solve(project: Project, modeId: string, opts?: SolveOptions): So
     const len = wireLengthMm(w, a.physical, b.physical, s);
     wLen.set(w.id, len);
     const ac = isAc.get(w.from) ?? false;
-    wR.set(w.id, ac ? wireConductorResistance(w, len, s) : wireLoopResistance(w, len, s, nominalV.get(w.from) ?? 0));
+    const nomV = nominalV.get(w.from) ?? 0;
+    const rc = contactResistance(w, ac, nomV);
+    wCR.set(w.id, rc);
+    wR.set(w.id, (ac ? wireConductorResistance(w, len, s) : wireLoopResistance(w, len, s, nomV)) + rc);
+  }
+
+  /** Series resistance of the connector contacts on a run (both legs with a dedicated return). */
+  function contactResistance(w: Wire, ac: boolean, nomV: number): number {
+    if (!w.via?.length) return 0;
+    let r = 0;
+    for (const v of w.via) {
+      const c = conns.get(v.connector);
+      if (c) r += c.contactMilliohm / 1000 / Math.max(1, v.pins.length || w.parallel);
+    }
+    return !ac && effectiveReturnPath(w, nomV, s) === 'wire' ? 2 * r : r;
   }
 
   let iterations = 0;
@@ -493,15 +535,20 @@ export function solve(project: Project, modeId: string, opts?: SolveOptions): So
     const amp = wireAmpacity(w, s);
     const supplyV = solved ? (vout.get(w.from) ?? 0) : 0;
     const drop = solved ? (wDrop.get(w.id) ?? 0) : 0;
+    const R = wR.get(w.id) ?? 0;
+    const loss = solved ? (wLoss.get(w.id) ?? 0) : 0;
+    const rc = wCR.get(w.id) ?? 0;
     wires[w.id] = {
       id: w.id,
       current: I,
       power: solved ? (wP.get(w.id) ?? 0) : 0,
       drop,
       dropPct: supplyV > 0 ? (100 * drop) / supplyV : 0,
-      loss: solved ? (wLoss.get(w.id) ?? 0) : 0,
+      loss,
       lengthMm: len,
-      resistance: wR.get(w.id) ?? 0,
+      resistance: R,
+      contactResistance: rc,
+      contactLoss: R > 0 ? (loss * rc) / R : 0,
       ampacity: amp,
       utilization: amp > 0 ? Math.abs(I) / amp : 0,
       ac: a ? (isAc.get(a.id) ?? false) : false,
@@ -534,6 +581,50 @@ export function solve(project: Project, modeId: string, opts?: SolveOptions): So
       if (w.protectionA > r.ampacity)
         issues.push(issue('warning', 'wire', w.id, 'unprotected', `${name}: ${w.protectionA} A protection is larger than the wire can carry (${fmtA(r.ampacity)}).`));
     }
+  }
+
+  // ---------- connectors ----------
+  const connectors: Record<string, ConnectorResult> = {};
+  for (const c of conns.values()) connectors[c.id] = { id: c.id, circuits: [], pinsUsed: 0, maxPinA: 0, utilization: 0, lossW: 0 };
+  const pinOwners = new Map<string, Map<string, string[]>>();
+  for (const w of project.wires) {
+    const r = wires[w.id];
+    for (const v of w.via ?? []) {
+      const c = conns.get(v.connector);
+      if (!c) continue;
+      const res = connectors[c.id];
+      const on = !r.ignored && r.live;
+      const perPinA = on ? Math.abs(r.current) / Math.max(1, v.pins.length || w.parallel) : 0;
+      const utilization = c.pinRatingA > 0 ? perPinA / c.pinRatingA : 0;
+      res.circuits.push({ wire: w.id, pins: v.pins, perPinA, utilization });
+      res.maxPinA = Math.max(res.maxPinA, perPinA);
+      res.utilization = Math.max(res.utilization, utilization);
+      // contact loss of this pass, as a share of the run's total contact resistance
+      const ownR = c.contactMilliohm / 1000 / Math.max(1, v.pins.length || w.parallel);
+      const allR = r.contactResistance / (!r.ac && effectiveReturnPath(w, r.nominalV, s) === 'wire' ? 2 : 1);
+      if (allR > 0) res.lossW += (r.contactLoss * ownR) / allR;
+      const owners = pinOwners.get(c.id) ?? new Map<string, string[]>();
+      for (const pin of v.pins) owners.set(pin, [...(owners.get(pin) ?? []), w.id]);
+      pinOwners.set(c.id, owners);
+      if (on && w.kind === 'power') {
+        const name = wireName(w);
+        if (utilization > 1)
+          issues.push(issue(overSev, 'wire', w.id, 'pin-current', `${name}: ${fmtA(perPinA)} per contact through ${c.name} exceeds its ${c.pinRatingA} A rating${peakNote}.`));
+        else if (utilization > 0.8)
+          issues.push(issue('warning', 'wire', w.id, 'pin-current', `${name}: ${Math.round(utilization * 100)}% of the ${c.pinRatingA} A contact rating in ${c.name}.`));
+      }
+    }
+  }
+  for (const c of conns.values()) {
+    const owners = pinOwners.get(c.id);
+    if (!owners) continue;
+    connectors[c.id].pinsUsed = owners.size;
+    for (const [pin, ws] of owners) {
+      if (new Set(ws).size > 1) issues.push(issue('warning', 'connector', c.id, 'pin-conflict', `${c.name}: pin ${pin} is assigned to ${new Set(ws).size} wires.`));
+      const n = Number(pin);
+      if (Number.isInteger(n) && (n < 1 || n > c.pinCount)) issues.push(issue('warning', 'connector', c.id, 'pin-range', `${c.name}: pin ${pin} is outside its ${c.pinCount} positions.`));
+    }
+    if (owners.size > c.pinCount) issues.push(issue('error', 'connector', c.id, 'pin-count', `${c.name}: ${owners.size} pins assigned, but it only has ${c.pinCount}.`));
   }
 
   const srcResults: Record<string, SourceResult> = {};
@@ -653,7 +744,10 @@ export function solve(project: Project, modeId: string, opts?: SolveOptions): So
       totals.contactLossW += n.loss;
     }
   }
-  for (const r of Object.values(wires)) totals.wireLossW += r.loss;
+  for (const r of Object.values(wires)) {
+    totals.wireLossW += r.loss - r.contactLoss;
+    totals.contactLossW += r.contactLoss;
+  }
   totals.efficiency = totals.sourcePowerW > 1e-9 ? totals.loadPowerW / totals.sourcePowerW : 0;
 
   issues.sort((a, b) => sevRank(a.severity) - sevRank(b.severity));
@@ -663,6 +757,7 @@ export function solve(project: Project, modeId: string, opts?: SolveOptions): So
     nodes,
     wires,
     sources: srcResults,
+    connectors,
     issues,
     totals,
     iterations,

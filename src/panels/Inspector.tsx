@@ -1,12 +1,14 @@
-import { AlertTriangle, ArrowRight, Copy, Info, OctagonAlert, Trash2 } from 'lucide-react';
+import { ArrowRight, Copy, Trash2 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { packCapacityAh, packEnergyWh, packNominalV, packResistance, packVoltageRange } from '../model/battery';
 import { DOMAIN_INFO, classifyDomain, domainColor } from '../model/domains';
 import { iconFor } from '../model/library';
 import type { Component, LoadLevel, Wire } from '../model/types';
-import { GAUGES, INSULATION, autoLength, effectiveReturnPath, gaugeSpec } from '../model/wire';
-import { isClosed, levelOf, type Issue, type SolveResult } from '../solver/solve';
+import { INSULATION, autoLength, effectiveReturnPath, gaugeSpec } from '../model/wire';
+import { isClosed, levelOf, type SolveResult } from '../solver/solve';
 import { useProject, useSolution } from '../store/useProject';
+import { ConnectorInspector, MultiInspector, WireHarness } from './HarnessInspector';
+import { GaugeSelect, Header, IssueList, ShowOnCanvas } from './InspectorParts';
 import { Bar, Button, NumberField, Row, Section, Select, Stat, TextField, Toggle } from '../ui/controls';
 import { cx } from '../ui/cx';
 import { fmtA, fmtDuration, fmtLen, fmtOhm, fmtV, fmtW, pct } from '../ui/format';
@@ -18,40 +20,23 @@ export function Inspector() {
   const r = useSolution();
   const c = selection?.type === 'component' ? project.components.find((x) => x.id === selection.id) : undefined;
   const w = selection?.type === 'wire' ? project.wires.find((x) => x.id === selection.id) : undefined;
+  const conn = selection?.type === 'connector' ? project.connectors.find((x) => x.id === selection.id) : undefined;
   return (
     <aside className="no-print flex w-[340px] shrink-0 flex-col border-l border-line bg-panel">
       <div className="flex-1 overflow-y-auto">
-        {c ? <ComponentInspector key={c.id} c={c} r={r} /> : w ? <WireInspector key={w.id} w={w} r={r} /> : <SystemOverview r={r} />}
+        {c ? (
+          <ComponentInspector key={c.id} c={c} r={r} />
+        ) : w ? (
+          <WireInspector key={w.id} w={w} r={r} />
+        ) : conn ? (
+          <ConnectorInspector key={conn.id} id={conn.id} r={r} />
+        ) : selection?.type === 'multi' ? (
+          <MultiInspector componentIds={selection.components} wireIds={selection.wires} r={r} />
+        ) : (
+          <SystemOverview r={r} />
+        )}
       </div>
     </aside>
-  );
-}
-
-function IssueList({ issues, empty }: { issues: Issue[]; empty?: string }) {
-  const select = useProject((s) => s.select);
-  if (!issues.length) return empty ? <div className="text-[12px] text-ok">{empty}</div> : null;
-  return (
-    <div className="flex flex-col gap-1.5">
-      {issues.map((i, k) => (
-        <button
-          key={k}
-          onClick={() => i.targetId && select({ type: i.targetType === 'wire' ? 'wire' : 'component', id: i.targetId })}
-          className={cx(
-            'flex gap-2 rounded-lg border px-2.5 py-2 text-left text-[12px] leading-snug transition-colors',
-            i.severity === 'error' ? 'border-err/30 bg-err/8 hover:bg-err/15' : i.severity === 'warning' ? 'border-warn/30 bg-warn/8 hover:bg-warn/15' : 'border-line bg-panel-2 hover:bg-raised',
-          )}
-        >
-          {i.severity === 'error' ? (
-            <OctagonAlert size={14} className="mt-px shrink-0 text-err" />
-          ) : i.severity === 'warning' ? (
-            <AlertTriangle size={14} className="mt-px shrink-0 text-warn" />
-          ) : (
-            <Info size={14} className="mt-px shrink-0 text-muted" />
-          )}
-          <span>{i.message}</span>
-        </button>
-      ))}
-    </div>
   );
 }
 
@@ -199,20 +184,6 @@ function Metric({ label, value, color }: { label: string; value: ReactNode; colo
 }
 
 // =====================================================================================
-function Header({ icon, color, title, sub, actions }: { icon: ReactNode; color: string; title: ReactNode; sub: ReactNode; actions?: ReactNode }) {
-  return (
-    <div className="flex items-start gap-3 border-b border-line px-4 py-3.5">
-      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl" style={{ background: `color-mix(in srgb, ${color} 18%, transparent)`, color }}>
-        {icon}
-      </div>
-      <div className="min-w-0 flex-1">
-        {title}
-        <div className="mt-0.5 truncate text-[11.5px] text-muted">{sub}</div>
-      </div>
-      <div className="flex gap-0.5">{actions}</div>
-    </div>
-  );
-}
 
 function LevelEditor({ c, modeId }: { c: Extract<Component, { kind: 'load' | 'motor' }>; modeId: string }) {
   const update = useProject((s) => s.updateComponent);
@@ -281,6 +252,7 @@ function ComponentInspector({ c, r }: { c: Component; r: SolveResult }) {
         }
         actions={
           <>
+            <ShowOnCanvas sel={{ type: 'component', id: c.id }} />
             <Button title="Duplicate (Ctrl+D)" onClick={() => duplicate(c.id)}>
               <Copy size={14} />
             </Button>
@@ -580,7 +552,7 @@ function WireInspector({ w, r }: { w: Wire; r: SolveResult }) {
   const project = useProject((s) => s.project);
   const update = useProject((s) => s.updateWire);
   const remove = useProject((s) => s.remove);
-  const select = useProject((s) => s.select);
+  const focus = useProject((s) => s.focus);
   const wr = r.wires[w.id];
   const a = project.components.find((c) => c.id === w.from);
   const b = project.components.find((c) => c.id === w.to);
@@ -597,20 +569,23 @@ function WireInspector({ w, r }: { w: Wire; r: SolveResult }) {
         color={color}
         title={
           <div className="flex items-center gap-1.5 text-[13.5px] font-semibold">
-            <button className="truncate hover:text-accent" onClick={() => a && select({ type: 'component', id: a.id })}>
+            <button className="truncate hover:text-accent" onClick={() => a && focus({ type: 'component', id: a.id })}>
               {a?.name}
             </button>
             <ArrowRight size={13} className="shrink-0 text-faint" />
-            <button className="truncate hover:text-accent" onClick={() => b && select({ type: 'component', id: b.id })}>
+            <button className="truncate hover:text-accent" onClick={() => b && focus({ type: 'component', id: b.id })}>
               {b?.name}
             </button>
           </div>
         }
         sub={`${w.kind === 'signal' ? 'Signal' : wr.ac ? '3-phase AC' : 'DC power'} · ${g.label}${w.parallel > 1 ? ` × ${w.parallel}` : ''} · ${fmtLen(wr.lengthMm)}`}
         actions={
-          <Button title="Delete (Del)" onClick={() => remove({ wires: [w.id] })}>
-            <Trash2 size={14} />
-          </Button>
+          <>
+            <ShowOnCanvas sel={{ type: 'wire', id: w.id }} />
+            <Button title="Delete (Del)" onClick={() => remove({ wires: [w.id] })}>
+              <Trash2 size={14} />
+            </Button>
+          </>
         }
       />
       {w.kind === 'power' && (
@@ -657,6 +632,8 @@ function WireInspector({ w, r }: { w: Wire; r: SolveResult }) {
         </Section>
       )}
 
+      <WireHarness w={w} wr={wr} />
+
       <Section title="Conductor">
         <Row label="Carries">
           <Select
@@ -669,22 +646,7 @@ function WireInspector({ w, r }: { w: Wire; r: SolveResult }) {
           />
         </Row>
         <Row label="Gauge">
-          <select className="field" value={w.gauge} onChange={(e) => W((d) => void (d.gauge = e.target.value))}>
-            <optgroup label="AWG">
-              {GAUGES.filter((x) => x.system === 'awg').map((x) => (
-                <option key={x.key} value={x.key}>
-                  {x.label} · {x.areaMm2.toFixed(2)} mm² · {x.ampacityA} A
-                </option>
-              ))}
-            </optgroup>
-            <optgroup label="Metric">
-              {GAUGES.filter((x) => x.system === 'metric').map((x) => (
-                <option key={x.key} value={x.key}>
-                  {x.label} · {x.ampacityA} A
-                </option>
-              ))}
-            </optgroup>
-          </select>
+          <GaugeSelect value={w.gauge} onChange={(g) => W((d) => void (d.gauge = g))} />
         </Row>
         <Row label="Parallel runs">
           <NumberField value={w.parallel} min={1} onChange={(v) => v && W((d) => void (d.parallel = Math.round(v)))} />

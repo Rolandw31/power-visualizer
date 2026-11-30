@@ -1,8 +1,8 @@
-import { Search } from 'lucide-react';
+import { Plug, Plus, Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { DND_MIME } from '../canvas/geometry';
 import { PALETTE, type PaletteItem } from '../model/library';
-import { useProject } from '../store/useProject';
+import { selectionSets, useProject } from '../store/useProject';
 import { Icon } from '../ui/Icon';
 
 const GROUP_COLOR: Record<PaletteItem['group'], string> = {
@@ -17,8 +17,12 @@ export function Palette() {
   const [q, setQ] = useState('');
   const addFromPalette = useProject((s) => s.addFromPalette);
   const project = useProject((s) => s.project);
-  const select = useProject((s) => s.select);
+  const focus = useProject((s) => s.focus);
+  const addConnector = useProject((s) => s.addConnector);
   const selection = useProject((s) => s.selection);
+  const selected = useMemo(() => selectionSets(selection), [selection]);
+  const row = (on: boolean) =>
+    `flex w-full items-center gap-2 rounded-md px-2 py-1 text-left text-[12px] ${on ? 'bg-accent/15 text-fg' : 'text-muted hover:bg-raised hover:text-fg'}`;
 
   const groups = useMemo(() => {
     const items = PALETTE.filter((i) => (i.label + i.hint + i.group).toLowerCase().includes(q.toLowerCase()));
@@ -81,16 +85,35 @@ export function Palette() {
             <div key={sub} className="mb-1">
               <div className="px-1.5 py-1 text-[11px] font-semibold text-muted">{sub}</div>
               {comps.map((c) => (
-                <button
-                  key={c.id}
-                  onClick={() => select({ type: 'component', id: c.id })}
-                  className={`flex w-full items-center gap-2 rounded-md px-2 py-1 text-left text-[12px] ${selection?.id === c.id ? 'bg-accent/15 text-fg' : 'text-muted hover:bg-raised hover:text-fg'}`}
-                >
+                <button key={c.id} title="Select and show on the canvas" onClick={() => focus({ type: 'component', id: c.id })} className={row(selected.components.has(c.id))}>
                   <span className="truncate">{c.name}</span>
                 </button>
               ))}
             </div>
           ))}
+          <div className="mb-1">
+            <div className="flex items-center justify-between px-1.5 py-1 text-[11px] font-semibold text-muted">
+              Connectors
+              <button title="New inline connector" onClick={() => addConnector()} className="rounded p-0.5 text-faint hover:bg-raised hover:text-fg">
+                <Plus size={13} />
+              </button>
+            </div>
+            {project.connectors.length === 0 && (
+              <div className="px-2 py-1 text-[11px] leading-snug text-faint">None yet. Right-click a wire → Through connector.</div>
+            )}
+            {project.connectors.map((c) => (
+              <button
+                key={c.id}
+                title="Select and show its wires on the canvas"
+                onClick={() => focus({ type: 'connector', id: c.id })}
+                className={row(selection?.type === 'connector' && selection.id === c.id)}
+              >
+                <Plug size={12} className="shrink-0 text-faint" />
+                <span className="truncate">{c.name}</span>
+                {c.partNumber && <span className="truncate text-[11px] text-faint">{c.partNumber}</span>}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
     </aside>

@@ -13,7 +13,7 @@ The store (`src/store/useProject.ts`, Zustand) holds two kinds of state:
 
 | Document (`project`, saved to file) | View state (not in the file) |
 | --- | --- |
-| components, wires, modes, duty profile, settings, underlay, harness | viewed mode (`modeId`), battery state (`socOverride`), selection, per-view viewports, theme and panels |
+| components, wires, connectors, modes, duty profile, settings, underlay, harness | viewed mode (`modeId`), battery state (`socOverride`), selection, per-view viewports, theme and panels |
 
 Switching mode or battery state never dirties the project or adds an undo step. View state is persisted separately in `localStorage` (`power-visualizer:ui`).
 
@@ -35,6 +35,8 @@ user edit ──► store.mutate(fn) ──► Immer produce(project, fn) ──
 - **Gestures.** `checkpoint()` once at drag start, then `mutate(fn, { record: false })`, gives one undo step per drag. Schematic drags commit on release, since schematic positions don't affect the physics. Car-view drags commit every 60 ms so wire lengths and currents update live.
 - **Canvas nodes are derived, not copied.** `FlowCanvas` builds React Flow nodes in a `useMemo` from the project plus a small local map of what React Flow owns (`measured`, `dragging`, the in-progress drag position). Node objects are cached per component object in a `WeakMap`, so unchanged nodes keep their identity.
 - **Viewports.** Each canvas view remembers its camera (`viewports[view]`). It fits to content only the first time.
+- **Selection** is one component, wire or connector, or `{ type: 'multi', components, wires }`. React Flow's own select changes (click, Ctrl-click, Shift-drag box) are folded into it in `FlowCanvas`, so the store stays the single source. `focus(sel)` selects and bumps `focusNonce`; the canvas pans to the selection when it changes.
+- **Harness edits.** `insertOnWire` splits a wire around a new fuse or splice (one undo step). The target's branch moves one column right; if that collides and the layout is still untouched auto-layout, auto-layout re-runs. `routeThrough` adds a connector pass on the next free pins.
 - **Code splitting.** The Flow, Modes & energy, Reports and Harness views are `React.lazy` chunks. React, React Flow and the icons make up most of the ~620 kB main bundle.
 
 ## Views and coordinates
@@ -44,6 +46,8 @@ user edit ──► store.mutate(fn) ──► Immer produce(project, fn) ──
 | Schematic | `component.schematic` (px) | Auto-layout in `model/layout.ts`: a left-to-right tree, with large fan-outs split into two staggered columns. Wires use harness-style bus routing (`canvas/WireEdge.tsx`). |
 | Car top | `component.physical` (x, y), mm → px via `MM_TO_PX` (0.5) | Screen y = −y_mm (driver's left is up). |
 | Car side | `component.physical` (x, z) | Screen y = −z_mm. |
+
+In the car views, wires are drawn as right-angle runs (along the car first), the same Manhattan route the auto length uses. Markers never shrink below their size at 0.9 zoom, and `canvas/labels.ts` hides the lower-priority labels that would overlap (they still show on hover).
 
 Physical frame for the FSAE seed: origin is the rear axle centreline on the ground; x points forward, y to the driver's left, z up. Auto wire length = `(|Δx|+|Δy|+|Δz|) × routingFactor + slackMm`.
 

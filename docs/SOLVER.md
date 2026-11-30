@@ -55,6 +55,8 @@ Fixed-point iteration over two passes, until the largest relative change in any 
 | `uvlo`, `ovin`, `overload` | converter and inverter input range, output rating | |
 | `undervoltage`, `overvoltage`, `brownout` | load terminal voltage vs its min/max | error |
 | `no-convergence` | iteration cap hit (usually a collapsing constant-power supply) | error |
+| `pin-current` | current per contact through an inline connector vs its contact rating (> 100% error, > 80% warning) | short-peak modes downgrade the error |
+| `pin-conflict` / `pin-range` / `pin-count` | a connector pin used by two wires, a pin number beyond its positions, more pins assigned than it has | warning / warning / error |
 
 ### Ampacity
 
@@ -76,6 +78,16 @@ Copper resistance for voltage drop is `ρ₂₀(1 + 0.00393·(T − 20))/A` at `
 ### Return path
 
 A wire's return path is `wire` (dedicated return: loop = 2 × length) or `chassis` (return resistance neglected). When a wire doesn't set one, high-voltage runs use `wire`, since they must be isolated from chassis, and low-voltage runs use `settings.lvReturnPath`.
+
+### Inline connectors
+
+A connector is not a node of the power graph: separate circuits pass through it without being joined. Each wire lists the connectors it passes through (`wire.via`, with the pins its supply conductor uses). For each pass:
+
+- Contact resistance `R_c = contactMilliohm / n_pins` is added in series with the run (`n_pins` = pins listed, else one per parallel conductor). With a dedicated return wire the return is assumed to cross the same connector, so `R_c` counts twice.
+- Current per contact = `|I| / n_pins`, checked against `pinRatingA`.
+- Contact heat is reported per connector and in the power balance under contacts, not wire loss.
+
+The return conductor's own pins are not tracked yet, so pin conflicts only see supply pins.
 
 ## Energy: duty-profile simulation
 

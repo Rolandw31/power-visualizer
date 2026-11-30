@@ -8,7 +8,7 @@
  */
 import { createBlankProject } from '../data/lhre2027';
 import { PALETTE } from '../model/library';
-import type { Component, ComponentKind, Project, Wire } from '../model/types';
+import type { Component, ComponentKind, Connector, Project, Wire, WireVia } from '../model/types';
 import { GAUGES, INSULATION } from '../model/wire';
 
 const KINDS: ComponentKind[] = ['source', 'converter', 'inverter', 'distribution', 'protection', 'load', 'motor'];
@@ -102,6 +102,25 @@ export function validateProject(raw: unknown): Normalized {
     } as unknown as Component);
   }
 
+  // ---- connectors (added in v0.2; older files have none) ----
+  const connectors: Connector[] = [];
+  const connIds = new Set<string>();
+  for (const [i, rc] of (Array.isArray(raw.connectors) ? (raw.connectors as unknown[]) : []).entries()) {
+    if (!isObj(rc) || typeof rc.id !== 'string' || connIds.has(rc.id)) {
+      warnings.push(`Dropped connector #${i + 1}: missing or duplicate id.`);
+      continue;
+    }
+    connIds.add(rc.id);
+    connectors.push({
+      ...(rc as object),
+      id: rc.id,
+      name: typeof rc.name === 'string' && rc.name ? rc.name : rc.id,
+      pinCount: isNum(rc.pinCount) && rc.pinCount >= 1 ? Math.round(rc.pinCount) : 12,
+      pinRatingA: isNum(rc.pinRatingA) && rc.pinRatingA > 0 ? rc.pinRatingA : 13,
+      contactMilliohm: isNum(rc.contactMilliohm) && rc.contactMilliohm >= 0 ? rc.contactMilliohm : 5,
+    } as Connector);
+  }
+
   // ---- wires ----
   const wireIds = new Set<string>();
   const wires: Wire[] = [];
@@ -135,7 +154,18 @@ export function validateProject(raw: unknown): Normalized {
       insulation: typeof rw.insulation === 'string' && rw.insulation in INSULATION ? (rw.insulation as Wire['insulation']) : 'xlpe105',
       lengthMm: isNum(rw.lengthMm) ? rw.lengthMm : null,
       returnPath: rw.returnPath === 'wire' || rw.returnPath === 'chassis' ? rw.returnPath : undefined,
+      via: undefined,
     } as Wire;
+    if (Array.isArray(rw.via)) {
+      const via: WireVia[] = [];
+      for (const v of rw.via as unknown[]) {
+        if (isObj(v) && typeof v.connector === 'string' && connIds.has(v.connector))
+          via.push({ connector: v.connector, pins: Array.isArray(v.pins) ? v.pins.filter((p) => typeof p === 'string' || isNum(p)).map(String) : [] });
+        else warnings.push(`Wire "${rw.id}": dropped a pass-through of a connector that doesn't exist.`);
+      }
+      if (via.length) w.via = via;
+    }
+    if (!w.via) delete w.via;
     wires.push(w);
   }
 
@@ -159,6 +189,7 @@ export function validateProject(raw: unknown): Normalized {
     name: typeof raw.name === 'string' && raw.name ? raw.name : 'Untitled system',
     components,
     wires,
+    connectors,
     modes: finalModes,
     profile,
     settings: { ...blank.settings, ...(settingsRest as Partial<Project['settings']>) },

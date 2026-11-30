@@ -1,4 +1,4 @@
-import type { Insulation, ProjectSettings, ReturnPath, Vec3, Wire } from './types';
+import type { Insulation, Project, ProjectSettings, ReturnPath, Vec3, Wire } from './types';
 
 /** Copper resistivity at 20 °C, Ω·mm²/m. */
 const RHO_CU_20 = 0.017241;
@@ -142,6 +142,14 @@ export function effectiveReturnPath(w: Wire, nominalV: number, s: ProjectSetting
 export function wireLoopResistance(w: Wire, lengthMm: number, s: ProjectSettings, nominalV: number): number {
   const oneLeg = (ohmsPerMetre(w.gauge, s.conductorTempC) * (lengthMm / 1000)) / Math.max(1, w.parallel);
   return effectiveReturnPath(w, nominalV, s) === 'wire' ? 2 * oneLeg : oneLeg;
+}
+
+/** Display name of a wire: its label, else "From → To". */
+export function wireName(p: Pick<Project, 'components'>, w: Wire): string {
+  if (w.label) return w.label;
+  const a = p.components.find((c) => c.id === w.from)?.name ?? '?';
+  const b = p.components.find((c) => c.id === w.to)?.name ?? '?';
+  return `${a} → ${b}`;
 }
 
 /** Single-conductor resistance (used for 3-phase runs), Ω. */

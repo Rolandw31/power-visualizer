@@ -54,3 +54,27 @@ describe('project file validation', () => {
     expect(() => validateProject({ hello: 'world' })).toThrow();
   });
 });
+
+describe('connectors (v0.2)', () => {
+  it('gives older files an empty connector list', () => {
+    const p = JSON.parse(JSON.stringify(createLhreProject()));
+    delete p.connectors;
+    const { project, warnings } = validateProject(p);
+    expect(project.connectors).toEqual([]);
+    expect(warnings).toEqual([]);
+  });
+
+  it('keeps valid pass-throughs, stringifies pins and drops ones to missing connectors', () => {
+    const p = JSON.parse(JSON.stringify(createLhreProject()));
+    p.connectors = [{ id: 'j1', name: 'J1' }];
+    p.wires[0].via = [
+      { connector: 'j1', pins: [3, '4'] },
+      { connector: 'ghost', pins: ['1'] },
+    ];
+    const { project, warnings } = validateProject(p);
+    expect(project.connectors[0]).toMatchObject({ id: 'j1', pinCount: 12, pinRatingA: 13, contactMilliohm: 5 });
+    expect(project.wires[0].via).toEqual([{ connector: 'j1', pins: ['3', '4'] }]);
+    expect(warnings).toHaveLength(1);
+    expect('via' in project.wires[1]).toBe(false);
+  });
+});

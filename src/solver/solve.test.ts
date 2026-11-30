@@ -49,6 +49,7 @@ function project(components: Component[], wires: Wire[]): Project {
     name: 't',
     components,
     wires,
+    connectors: [],
     modes: [{ id: 'm', name: 'm', color: '#fff' }],
     profile: [{ modeId: 'm', durationS: 3600 }],
     settings,
@@ -164,5 +165,55 @@ describe('LHRE car model', () => {
     const acc = e.sources.find((s) => s.id === 'acc')!;
     expect(acc.energyWh).toBeGreaterThan(3000);
     expect(acc.usableWh).toBeGreaterThan(6000);
+  });
+});
+
+describe('solver: inline connectors', () => {
+  const resistor = (id: string, R: number): Component => ({
+    id,
+    name: id,
+    kind: 'load',
+    schematic: S,
+    physical: at,
+    modes: {},
+    params: { model: 'resistance', nominal: R, peak: R, minV: 0, maxV: 100, category: 'other' },
+  });
+  const conn = { id: 'j', name: 'J1', pinCount: 4, pinRatingA: 5, contactMilliohm: 10 };
+
+  it('adds contact resistance on both legs of a dedicated return', () => {
+    const w = { ...wire('w', 'b', 'l', 2000), via: [{ connector: 'j', pins: ['1'] }] };
+    const plain = solve(project([battery(), resistor('l', 10)], [wire('w', 'b', 'l', 2000)]), 'm');
+    const p = { ...project([battery(), resistor('l', 10)], [w]), connectors: [conn] };
+    const r = solve(p, 'm');
+    expect(r.wires.w.contactResistance).toBeCloseTo(0.02, 9);
+    expect(r.wires.w.resistance).toBeCloseTo(plain.wires.w.resistance + 0.02, 9);
+    expect(r.wires.w.contactLoss).toBeCloseTo(r.nodes.l.iin ** 2 * 0.02, 9);
+    expect(r.connectors.j.lossW).toBeCloseTo(r.wires.w.contactLoss, 9);
+    expect(r.totals.contactLossW).toBeCloseTo(r.wires.w.contactLoss, 9);
+  });
+
+  it('checks current per contact, shared across the pins a circuit uses', () => {
+    // ~25 V across 2 Ω → ~12 A: over a 5 A contact on one pin, under it on three
+    const one = { ...project([battery(), resistor('l', 2)], [{ ...wire('w', 'b', 'l', 100, 'AWG 10'), via: [{ connector: 'j', pins: ['1'] }] }]), connectors: [conn] };
+    expect(solve(one, 'm').issues.some((i) => i.code === 'pin-current' && i.severity === 'error')).toBe(true);
+    const three = { ...one, wires: [{ ...one.wires[0], via: [{ connector: 'j', pins: ['1', '2', '3'] }] }] };
+    const r = solve(three, 'm');
+    expect(r.connectors.j.maxPinA).toBeCloseTo(r.nodes.l.iin / 3, 9);
+    expect(r.issues.some((i) => i.code === 'pin-current' && i.severity === 'error')).toBe(false);
+  });
+
+  it('flags pins used twice, outside the connector, or too many', () => {
+    const p = {
+      ...project(
+        [battery(), resistor('a', 100), resistor('c', 100)],
+        [
+          { ...wire('w1', 'b', 'a', 100), via: [{ connector: 'j', pins: ['1', '7'] }] },
+          { ...wire('w2', 'b', 'c', 100), via: [{ connector: 'j', pins: ['1', '2', '3', '4'] }] },
+        ],
+      ),
+      connectors: [conn],
+    };
+    const codes = solve(p, 'm').issues.filter((i) => i.targetType === 'connector').map((i) => i.code);
+    expect(codes).toEqual(expect.arrayContaining(['pin-conflict', 'pin-range', 'pin-count']));
   });
 });

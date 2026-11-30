@@ -50,6 +50,10 @@ Requirements: Node 20+, and for the desktop build a Rust stable toolchain plus t
 | `1`–`7` | Switch view |
 | `Alt`+`1`–`9` | Switch operating mode |
 | `Del` / `Backspace` | Delete selection |
+| `Ctrl`+click · `Shift`+drag | Add to the selection · box-select (also picks up the wires of the selected parts) |
+| `Ctrl`+`A` | Select everything on the canvas |
+| Right-click a wire | Insert a fuse or splice, route it through a connector, delete |
+| Right-click a part | Duplicate, select its whole branch, delete |
 | `Ctrl`+`Z` / `Ctrl`+`Y` | Undo / redo |
 | `Ctrl`+`D` | Duplicate component |
 | `Ctrl`+`S` / `Ctrl`+`Shift`+`S` / `Ctrl`+`O` | Save / save as / open |

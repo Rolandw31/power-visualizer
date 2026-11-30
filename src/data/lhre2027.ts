@@ -355,6 +355,7 @@ export function createLhreProject(): Project {
     description: 'Longhorn Racing Electric: accumulator, tractive system and GLV distribution.',
     components: structuredClone(components),
     wires: structuredClone(wires),
+    connectors: [],
     modes: MODES.map((m) => ({ ...m })),
     profile: [
       { modeId: 'glv', durationS: 300 },
@@ -385,6 +386,7 @@ export function createBlankProject(): Project {
     name: 'Untitled system',
     components: [],
     wires: [],
+    connectors: [],
     modes: [
       { id: 'idle', name: 'Idle', color: '#3b9eff' },
       { id: 'nominal', name: 'Nominal', color: '#4ade80' },

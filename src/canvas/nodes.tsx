@@ -1,6 +1,6 @@
 import { Handle, Position, useViewportStore, type Node, type NodeProps } from '@xyflow/react';
 import { AlertTriangle, OctagonAlert } from 'lucide-react';
-import { memo } from 'react';
+import { memo, useContext } from 'react';
 import { packOcv } from '../model/battery';
 import { domainColor } from '../model/domains';
 import { iconFor } from '../model/library';
@@ -10,6 +10,7 @@ import { useComponent, useNodeResult, useProject, useSeverity } from '../store/u
 import { cx } from '../ui/cx';
 import { fmtA, fmtV, fmtW } from '../ui/format';
 import { Icon } from '../ui/Icon';
+import { HiddenLabels, pinScale, pinSize } from './labels';
 
 export type PvNode = Node<{ cid: string }, 'power' | 'pin'>;
 
@@ -183,13 +184,16 @@ function SocBar({ c }: { c: Extract<Component, { kind: 'source' }> }) {
 export const PinNode = memo(function PinNode({ data, selected }: NodeProps<PvNode>) {
   const { c, n, sev, hv } = useNodeModel(data.cid);
   const showLabels = useProject((s) => s.showLabels);
+  const crowded = useContext(HiddenLabels).has(data.cid);
+  // Counter-scale when zoomed out so markers and labels stay readable (see labels.ts).
+  const k = useViewportStore((s) => Math.round(pinScale(s.transform[2]) * 20) / 20);
   if (!c || !n) return null;
   const color = domainColor(n.nominalV, n.ac, hv);
   const live = n.powered || c.kind === 'source';
-  const size = c.kind === 'source' ? 22 : c.kind === 'distribution' || c.kind === 'inverter' || c.kind === 'motor' ? 18 : 14;
+  const size = pinSize(c);
   const p = c.kind === 'source' ? n.vout * n.iin : c.kind === 'load' ? n.loss : n.pin;
   return (
-    <div className="group relative" style={{ width: size, height: size }}>
+    <div className="group relative hover:z-10" style={{ width: size, height: size, transform: k !== 1 ? `scale(${k})` : undefined }}>
       <Handle type="target" position={Position.Left} id="in" className="!top-0 !left-0 !h-full !w-full !translate-none !rounded-full !border-0 !opacity-0" />
       <div
         className={cx('flex h-full w-full items-center justify-center rounded-full border-2 transition-transform group-hover:scale-110', sev === 'error' && 'pulse-err')}
@@ -214,7 +218,7 @@ export const PinNode = memo(function PinNode({ data, selected }: NodeProps<PvNod
         className={cx(
           'pointer-events-none absolute top-1/2 left-full ml-2 -translate-y-1/2 rounded-md border px-1.5 py-0.5 whitespace-nowrap backdrop-blur-sm transition-opacity',
           selected ? 'border-accent bg-panel/95' : 'border-line bg-panel/80',
-          !showLabels && !selected && 'opacity-0 group-hover:opacity-100',
+          (!showLabels || crowded) && !selected && 'opacity-0 group-hover:opacity-100',
         )}
       >
         <div className="flex items-center gap-1 text-[11px] leading-tight font-semibold">

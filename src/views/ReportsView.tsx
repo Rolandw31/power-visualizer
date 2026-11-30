@@ -9,7 +9,7 @@ import { Button, Segmented } from '../ui/controls';
 import { cx } from '../ui/cx';
 import { fmtA, fmtLen, fmtW } from '../ui/format';
 
-type Tab = 'budget' | 'wires' | 'protection' | 'bom' | 'checks';
+type Tab = 'budget' | 'wires' | 'protection' | 'connectors' | 'bom' | 'checks';
 type Cell = string | number;
 interface Table {
   head: string[];
@@ -100,6 +100,20 @@ export function ReportsView() {
           status: (row) => (Number(row[3]) > Number(row[2]) ? 'err' : Number(row[3]) > Number(row[6]) ? 'warn' : null),
         };
       }
+      case 'connectors': {
+        const rows: Cell[][] = project.connectors.map((c) => {
+          const per = all.map(([m, r]) => [m.name, r.connectors[c.id]] as const);
+          const worst = per.reduce((a, b) => (b[1].utilization > a[1].utilization ? b : a), per[0]);
+          const lossW = Math.max(...per.map(([, x]) => x.lossW));
+          return [c.name, c.partNumber ?? '', `${worst[1].pinsUsed} / ${c.pinCount}`, worst[1].circuits.length, c.pinRatingA, round(worst[1].maxPinA, 3), worst[0], round(worst[1].utilization, 3), round(lossW, 3), c.id];
+        });
+        return {
+          head: ['Connector', 'Part / family', 'Pins used', 'Circuits', 'Contact rating (A)', 'Worst A / pin', 'Worst mode', 'Load', 'Max contact heat (W)'],
+          rows,
+          render: (row, col) => (col === 5 ? fmtA(Number(row[5])) : col === 7 ? `${(Number(row[7]) * 100).toFixed(0)}%` : col === 8 ? fmtW(Number(row[8])) : row[col]),
+          status: (row) => (Number(row[7]) > 1 ? 'err' : Number(row[7]) > 0.8 ? 'warn' : null),
+        };
+      }
       case 'bom': {
         const comp = new Map<string, number>();
         for (const c of project.components) {
@@ -119,6 +133,7 @@ export function ReportsView() {
           wireLen.set(key, (wireLen.get(key) ?? 0) + r0.wires[w.id].lengthMm * w.parallel * conductors);
         }
         for (const [g, mm] of wireLen) rows.push(['Wire', g, 'copper conductor (incl. returns)', '', round(mm / 1000, 2), 'm']);
+        for (const c of project.connectors) rows.push(['Connector', c.name, `inline · ${c.pinCount} positions`, c.partNumber ?? '', 1, 'pair']);
         return { head: ['Item', 'Name / size', 'Type', 'Part number', 'Qty', 'Unit'], rows };
       }
       case 'checks': {
@@ -142,6 +157,7 @@ export function ReportsView() {
     const id = String(row[row.length - 1]);
     if (project.components.some((c) => c.id === id)) select({ type: 'component', id });
     else if (project.wires.some((w) => w.id === id)) select({ type: 'wire', id });
+    else if (project.connectors.some((c) => c.id === id)) select({ type: 'connector', id });
   };
 
   return (
@@ -155,6 +171,7 @@ export function ReportsView() {
             { value: 'budget', label: 'Power budget' },
             { value: 'wires', label: 'Wire table' },
             { value: 'protection', label: 'Fuses & channels' },
+            { value: 'connectors', label: 'Connectors' },
             { value: 'bom', label: 'BOM' },
             { value: 'checks', label: 'All checks' },
           ]}
