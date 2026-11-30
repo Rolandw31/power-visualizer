@@ -1,0 +1,221 @@
+@import 'tailwindcss';
+@import '@xyflow/react/dist/base.css';
+
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+
+@theme {
+  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono Variable', ui-monospace, monospace;
+
+  --color-bg: var(--bg);
+  --color-canvas: var(--canvas);
+  --color-panel: var(--panel);
+  --color-panel-2: var(--panel-2);
+  --color-raised: var(--raised);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+  --color-accent: var(--accent);
+  --color-accent-fg: var(--accent-fg);
+  --color-ok: #34d399;
+  --color-warn: #fbbf24;
+  --color-err: #f87171;
+  --color-hv: #ff7a1a;
+}
+
+:root,
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #0b0d11;
+  --canvas: #0e1116;
+  --panel: #13161c;
+  --panel-2: #181c23;
+  --raised: #1e232c;
+  --line: #262c36;
+  --line-strong: #353d4a;
+  --fg: #e7eaf0;
+  --muted: #9aa3b2;
+  --faint: #636c7b;
+  --accent: #5b9dff;
+  --accent-fg: #ffffff;
+  --grid: #1c2129;
+  --car-line: #3a4352;
+  --car-fill: #151a21;
+  --car-accent: #4a5568;
+  --node-bg: #161a21;
+  --node-shadow: 0 1px 0 rgb(255 255 255 / 0.03) inset, 0 8px 24px -12px rgb(0 0 0 / 0.7);
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+  --bg: #eef0f4;
+  --canvas: #f6f7f9;
+  --panel: #ffffff;
+  --panel-2: #f7f8fa;
+  --raised: #f0f2f5;
+  --line: #e2e5eb;
+  --line-strong: #cdd2da;
+  --fg: #151922;
+  --muted: #5b6474;
+  --faint: #8a93a3;
+  --accent: #2f6fe0;
+  --accent-fg: #ffffff;
+  --grid: #e3e6ec;
+  --car-line: #aab2bf;
+  --car-fill: #e9ecf1;
+  --car-accent: #c3c9d3;
+  --node-bg: #ffffff;
+  --node-shadow: 0 1px 2px rgb(16 24 40 / 0.06), 0 6px 20px -10px rgb(16 24 40 / 0.25);
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- React Flow ---------- */
+.react-flow {
+  --xy-background-color: var(--canvas);
+  --xy-edge-stroke: var(--line-strong);
+  --xy-connectionline-stroke: var(--accent);
+  --xy-selection-background-color: rgb(91 157 255 / 0.08);
+  --xy-selection-border: 1px solid rgb(91 157 255 / 0.5);
+}
+.react-flow__handle {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  background: var(--panel);
+  border: 2px solid var(--line-strong);
+  transition: transform 120ms ease, border-color 120ms ease;
+}
+.react-flow__handle:hover,
+.react-flow__handle.connectingto {
+  transform: scale(1.35);
+  border-color: var(--accent);
+}
+.react-flow__node {
+  cursor: grab;
+}
+.react-flow__node.dragging {
+  cursor: grabbing;
+}
+.react-flow__edge.selected .wire-base,
+.react-flow__edge:hover .wire-base {
+  filter: drop-shadow(0 0 4px currentColor);
+}
+.react-flow__controls {
+  box-shadow: none;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.react-flow__controls-button {
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  fill: var(--muted);
+  width: 28px;
+  height: 28px;
+}
+.react-flow__controls-button:hover {
+  background: var(--raised);
+  color: var(--fg);
+}
+.react-flow__minimap {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.react-flow__attribution {
+  display: none;
+}
+
+/* ---------- current flow animation ---------- */
+@keyframes wire-flow {
+  to {
+    stroke-dashoffset: -24;
+  }
+}
+.wire-flow {
+  stroke-dasharray: 3 9;
+  stroke-linecap: round;
+  animation: wire-flow var(--flow-dur, 1s) linear infinite;
+  animation-direction: var(--flow-dir, normal);
+}
+.no-anim .wire-flow {
+  animation: none;
+}
+
+@keyframes pulse-ring {
+  0% {
+    box-shadow: 0 0 0 0 var(--ring, rgb(248 113 113 / 0.6));
+  }
+  100% {
+    box-shadow: 0 0 0 8px transparent;
+  }
+}
+.pulse-err {
+  animation: pulse-ring 1.6s ease-out infinite;
+}
+
+/* ---------- inputs ---------- */
+.field {
+  width: 100%;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 7px;
+  background: var(--panel-2);
+  border: 1px solid var(--line);
+  color: var(--fg);
+  outline: none;
+  font-size: 12.5px;
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+.field:hover {
+  border-color: var(--line-strong);
+}
+.field:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgb(91 157 255 / 0.18);
+}
+select.field {
+  padding-right: 4px;
+}
+textarea.field {
+  height: auto;
+  padding: 6px 8px;
+  resize: vertical;
+}
+
+@media print {
+  body {
+    overflow: visible;
+  }
+  .no-print {
+    display: none !important;
+  }
+}

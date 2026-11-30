@@ -1,0 +1,19 @@
+{
+  "name": "Power Visualizer",
+  "short_name": "Power Viz",
+  "description": "Interactive power-flow calculator and harness visualizer for EVs, robots and other large electrical systems.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["window-controls-overlay", "standalone"],
+  "background_color": "#0b0d11",
+  "theme_color": "#13161c",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "file_handlers": [
+    { "action": "/", "accept": { "application/json": [".json"] } }
+  ]
+}

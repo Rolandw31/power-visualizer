@@ -1,0 +1,23 @@
+# Power Visualizer: notes for AI assistants
+
+Interactive power-flow calculator and harness visualizer (React 19 + TypeScript + Vite 8 + React Flow v13 + Zustand + Tailwind v4; Tauri 2 shell). The first target is the LHRE FSAE EV, but the core must stay domain-agnostic (EVs, boats, robots).
+
+## Commands
+
+- `npm run dev`: web app at http://localhost:5173
+- `npm test`: Vitest solver tests (keep them green; add a test for every new check)
+- `npm run typecheck`: `tsc` on the app (TypeScript 7)
+- `npm run build`: production build (also feeds Tauri and the PWA)
+
+Node lives at `C:\Program Files\nodejs`, and Rust at `%USERPROFILE%\.cargo\bin`. These may not be on PATH in a fresh shell.
+
+## Rules of the road
+
+- Read `docs/ARCHITECTURE.md` before structural changes and `docs/SOLVER.md` before touching `src/solver`.
+- `src/model` and `src/solver` must not mention FSAE or LHRE. Vehicle content goes in `src/data` and `canvas/CarUnderlay.tsx`.
+- The `Project` JSON is the file format. When you change `model/types.ts`, update `io/file.ts › normalizeProject` so older files still open.
+- Store edits go through `useProject().mutate(fn)` (one undo step). Continuous gestures call `checkpoint()` once, then `mutate(fn, { record: false })`.
+- React Flow is **v13**: `onNodesChange` receives a changeset (`changes.applyTo(nodes)`), and `ViewportPortal` renders above nodes unless given a negative z-index.
+- Use the Tailwind theme tokens in `src/index.css` (`bg-panel`, `text-muted`, `border-line`, …) so light and dark themes both work.
+- Smart App Control was turned **off** on this PC (2026-11-29) so `npm run desktop:build` / `desktop:exe` work. If you see "os error 4551", it has been re-enabled; don't try to bypass it.
+- The parent folder `LHRE/` is an SVN working copy; this project uses its own git repo.
